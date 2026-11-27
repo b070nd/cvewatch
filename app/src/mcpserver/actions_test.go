@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -65,5 +66,48 @@ func TestPinToolPinsAndUnpins(t *testing.T) {
 	ro := connect(t, fixture(t), false)
 	if slices.Contains(strings.Split(toolNames(t, ro), ","), "pin") {
 		t.Fatal("pin needs write access")
+	}
+}
+
+func TestInputStructsMatchTheActionTable(t *testing.T) {
+	ins := map[string]reflect.Type{
+		"status": reflect.TypeFor[statusIn](), "assign": reflect.TypeFor[assignIn](),
+		"attach": reflect.TypeFor[attachIn](), "pin": reflect.TypeFor[pinIn](),
+	}
+	for _, a := range ops.ActionTable {
+		typ := ins[a.Name]
+		if typ == nil {
+			t.Errorf("%s: no input struct", a.Name)
+			continue
+		}
+		if typ.NumField() != len(a.Fields) {
+			t.Errorf("%s: %d struct fields for %d table fields", a.Name, typ.NumField(), len(a.Fields))
+		}
+		for _, f := range a.Fields {
+			var sf *reflect.StructField
+			for i := range typ.NumField() {
+				if name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ","); name == f.Name {
+					sf = &[]reflect.StructField{typ.Field(i)}[0]
+				}
+			}
+			if sf == nil {
+				t.Errorf("%s: no struct field for %q", a.Name, f.Name)
+				continue
+			}
+			_, opts, _ := strings.Cut(sf.Tag.Get("json"), ",")
+			if required := !strings.Contains(opts, "omitempty"); required != f.Required {
+				t.Errorf("%s.%s: required is %v in the struct, %v in the table", a.Name, f.Name, required, f.Required)
+			}
+			want := reflect.String
+			if f.Type == ops.TypeBool {
+				want = reflect.Bool
+			}
+			if sf.Type.Kind() != want {
+				t.Errorf("%s.%s: struct type %v, table type %s", a.Name, f.Name, sf.Type, f.Type)
+			}
+			if sf.Tag.Get("jsonschema") != "" {
+				t.Errorf("%s.%s: the schema comes from the table, not a jsonschema tag", a.Name, f.Name)
+			}
+		}
 	}
 }

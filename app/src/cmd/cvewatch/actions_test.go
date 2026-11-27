@@ -3,6 +3,8 @@ package main
 import (
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -16,7 +18,7 @@ func TestEveryFindingActionHasACLICommand(t *testing.T) {
 	for _, a := range ops.ActionTable {
 		for _, c := range a.CLI {
 			listed[strings.Fields(c.Words)[0]] = true
-			if !strings.Contains(usage, "  "+c.Words+" ID "+c.Flags) {
+			if !strings.Contains(strings.Join(strings.Fields(usage), " "), c.Words+" ID "+c.Flags) {
 				t.Errorf("usage lacks %q", c.Words)
 			}
 			args := append(strings.Fields(c.Words), "CVE-2026-1", "-bogus")
@@ -57,5 +59,35 @@ func TestPinCommandPinsAndUnpins(t *testing.T) {
 	}
 	if _, err = run(t, root, func(s *ops.Session) error { return pin(s, []string{"CVE-2026-1"}) }); err == nil {
 		t.Fatal("a pin needs a project")
+	}
+}
+
+func TestWritesWhoseReportFailsWarnOnStderrAndSucceed(t *testing.T) {
+	for _, args := range [][]string{
+		{"fix", "CVE-2026-1", "-project", "shop"},
+		{"ignore", "CVE-2026-1", "-project", "shop"},
+		{"not-affected", "CVE-2026-1", "-project", "shop", "-note", "unused"},
+		{"reopen", "CVE-2026-1", "-project", "shop"},
+		{"assign", "CVE-2026-1", "-project", "shop", "-owner", "bob"},
+		{"evidence", "add", "CVE-2026-1", "-project", "shop", "-note", "n"},
+		{"pin", "CVE-2026-1", "-project", "shop"},
+	} {
+		root := fixtureRoot(t)
+		if err := os.WriteFile(filepath.Join(root, "..", "alerts"), nil, 0o600); err != nil { // the reports dir cannot be made
+			t.Fatal(err)
+		}
+		old := os.Stderr
+		r, w, _ := os.Pipe()
+		os.Stderr = w
+		done := make(chan string)
+		go func() { b, _ := io.ReadAll(r); done <- string(b) }()
+		_, err := capture(t, func() error {
+			return dispatch(t.Context(), root, slog.New(slog.NewTextHandler(io.Discard, nil)), args)
+		})
+		os.Stderr = old
+		w.Close()
+		if msg := <-done; err != nil || !strings.HasPrefix(msg, "warning: ") {
+			t.Errorf("%v: want exit 0 and a warning on stderr, got err=%v stderr=%q", args, err, msg)
+		}
 	}
 }

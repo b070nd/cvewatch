@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -29,7 +30,7 @@ func TestAccessIsDecidedFirst(t *testing.T) {
 	for _, project := range []string{"mw", "no-such-project"} { // one that exists, one that does not: the same answer
 		_, err := bob.Resolve(Change{ID: "CVE-2026-1", Project: project, Env: model.EnvProd, Status: model.StatusFixed})
 		denied("resolve "+project, err)
-		_, err = bob.Assign(Assignment{ID: "CVE-2026-1", Project: project, Owner: "x"})
+		_, err = bob.Assign(Assignment{ID: "CVE-2026-1", Project: project, Owner: Set("x")})
 		denied("assign "+project, err)
 		_, err = bob.Attach(Attachment{ID: "CVE-2026-1", Project: project, Note: "x"})
 		denied("attach "+project, err)
@@ -58,8 +59,7 @@ func TestAccessIsDecidedFirst(t *testing.T) {
 	}
 }
 
-// A bulk status change is one operation: one audit record per change, and a
-// refusal stops it without losing what landed before.
+// A bulk status change is all or nothing, with one audit record per change.
 func TestResolveAllIsOneOperation(t *testing.T) {
 	s := editable(t, nil, "alice")
 	issues, err := s.List(query.Filter{})
@@ -73,10 +73,20 @@ func TestResolveAllIsOneOperation(t *testing.T) {
 	if len(StatusChanges(issues, model.StatusOpen, "")) != 0 {
 		t.Fatal("nothing is closed, so nothing reopens")
 	}
-	cs = append(cs, Change{ID: "CVE-2026-1", Project: "gone", Env: model.EnvProd, Status: model.StatusFixed})
-	res, err := s.ResolveAll(cs)
-	if err == nil || !strings.Contains(err.Error(), "2 of 3 changes written") || len(res.Done) != 2 || res.Findings != 2 {
-		t.Fatalf("it stops at the refusal and keeps the rest: %+v %v", res, err)
+	bad := append(slices.Clone(cs), Change{ID: "CVE-2026-1", Project: "gone", Env: model.EnvProd, Status: model.StatusFixed})
+	res, err := s.ResolveAll(bad)
+	if err == nil || !strings.Contains(err.Error(), "change 3 of 3 (CVE-2026-1 in gone/prod)") || !strings.Contains(err.Error(), "nothing was saved") || len(res.Done) != 0 {
+		t.Fatalf("a refusal names the change and saves nothing: %+v %v", res, err)
+	}
+	if events, _ := s.Audit.Events(); len(events) != 0 {
+		t.Fatalf("no audit record: %+v", events)
+	}
+	if left, _ := s.List(query.Filter{}); len(left) != 1 || len(left[0].Targets) != 2 {
+		t.Fatalf("the ledger is as it was: %+v", left)
+	}
+	res, err = s.ResolveAll(cs)
+	if err != nil || len(res.Done) != 2 || res.Findings != 2 {
+		t.Fatalf("all of it lands: %+v %v", res, err)
 	}
 	events, _ := s.Audit.Events()
 	n := 0
@@ -108,8 +118,7 @@ func TestWorkspaceIsScoped(t *testing.T) {
 	}
 }
 
-// A report file that cannot be written after the save is a warning, not a
-// failure: the change landed, so the outcome counts it and the error is nil.
+// A report that cannot be written after the save is a warning, not a failure.
 func TestReportFailureAfterSaveIsAWarning(t *testing.T) {
 	blocker := filepath.Join(t.TempDir(), "file")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {

@@ -69,18 +69,18 @@ func build(root string, log *slog.Logger, allowWrite bool) *mcp.Server {
 	addSetupTools(srv, s, allowWrite)
 
 	if allowWrite {
-		mcp.AddTool(srv, &mcp.Tool{Name: "assign", InputSchema: ops.Action("assign").Schema(),
+		mcp.AddTool(srv, &mcp.Tool{Name: "assign", InputSchema: ops.AssignAction.Schema(),
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
-			Description: "Set owner, due date or ticket for a vulnerability in a project, optionally one environment."}, s.assign)
-		mcp.AddTool(srv, &mcp.Tool{Name: "attach_evidence", InputSchema: ops.Action("attach").Schema(),
+			Description: ops.AssignAction.Summary}, s.assign)
+		mcp.AddTool(srv, &mcp.Tool{Name: "attach_evidence", InputSchema: ops.AttachAction.Schema(),
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), IdempotentHint: false, OpenWorldHint: new(false)},
-			Description: "Attach a note and link (merge request, deployment, advisory) as evidence to a vulnerability in a project."}, s.attach)
-		mcp.AddTool(srv, &mcp.Tool{Name: "set_status", InputSchema: ops.Action("status").Schema(),
+			Description: ops.AttachAction.Summary}, s.attach)
+		mcp.AddTool(srv, &mcp.Tool{Name: "set_status", InputSchema: ops.StatusAction.Schema(),
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
-			Description: "Set the fix status (fixed, ignored, not_affected or open) of a vulnerability for a project, optionally one environment. Use fixed only after the fix is deployed there; not_affected needs a note giving the reason."}, s.setStatus)
-		mcp.AddTool(srv, &mcp.Tool{Name: "pin", InputSchema: ops.Action("pin").Schema(),
+			Description: ops.StatusAction.Summary}, s.setStatus)
+		mcp.AddTool(srv, &mcp.Tool{Name: "pin", InputSchema: ops.PinAction.Schema(),
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
-			Description: "Pin a vulnerability to the top of a project's lists, every environment, or take the pin off with off. Pins are shared and audited."}, s.pin)
+			Description: ops.PinAction.Summary}, s.pin)
 		mcp.AddTool(srv, &mcp.Tool{Name: "refresh", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), IdempotentHint: false, OpenWorldHint: new(true)},
 			Description: "Fetch all sources now, record new findings and send Slack alerts for them. Takes about a minute."}, s.refresh)
 	}
@@ -374,8 +374,12 @@ type assignIn struct {
 func (s *server) assign(_ context.Context, _ *mcp.CallToolRequest, in assignIn) (*mcp.CallToolResult, statusOut, error) {
 	var out statusOut
 	err := s.with(func(sess *ops.Session) (err error) {
-		o, err := sess.Assign(ops.Assignment{ID: in.ID, Project: in.Project, Env: model.Env(in.Env),
-			Owner: in.Owner, Due: in.Due, Ticket: in.Ticket})
+		a, err := ops.ParseAssignment(in.Owner, in.Due, in.Ticket)
+		if err != nil {
+			return err
+		}
+		a.ID, a.Project, a.Env = in.ID, in.Project, model.Env(in.Env)
+		o, err := sess.Assign(a)
 		out.Updated, out.Warning = o.Findings, warningText(o.Warning)
 		return err
 	})

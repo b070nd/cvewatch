@@ -195,7 +195,7 @@ func TestNotAffectedStatementNeedsAReason(t *testing.T) {
 func TestAssignAndAttachEvidence(t *testing.T) {
 	cfg, st := bundle(t, nil), seeded(t)
 	s := open(t, cfg, st, "alice")
-	a := Assignment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Owner: "bob", Due: "2026-11-30", Ticket: "https://tickets.test/1"}
+	a := Assignment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Owner: Set("bob"), Due: Set(time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)), Ticket: Set("https://tickets.test/1")}
 	if out, err := s.Assign(a); err != nil || out.Findings != 1 {
 		t.Fatalf("out=%+v err=%v", out, err)
 	}
@@ -204,15 +204,14 @@ func TestAssignAndAttachEvidence(t *testing.T) {
 		t.Fatalf("assignment: %+v", f)
 	}
 	for name, bad := range map[string]Assignment{
-		"due":     {ID: "CVE-2026-1", Project: "shop", Due: "next week"},
 		"nothing": {ID: "CVE-2026-1", Project: "shop"},
-		"project": {ID: "CVE-2026-1", Project: "nope", Owner: "x"},
+		"project": {ID: "CVE-2026-1", Project: "nope", Owner: Set("x")},
 	} {
 		if _, err := s.Assign(bad); err == nil {
 			t.Errorf("%s must be rejected", name)
 		}
 	}
-	if _, err := s.Assign(Assignment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Owner: "-", Due: "none"}); err != nil {
+	if _, err := s.Assign(Assignment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Owner: Clear[string](), Due: Clear[time.Time]()}); err != nil {
 		t.Fatal(err)
 	}
 	if f := s.Ledger.FindingsOf("CVE-2026-1")[1]; f.Owner != "" || !f.Due.IsZero() || f.Ticket != "https://tickets.test/1" {
@@ -245,7 +244,7 @@ func TestPolicyViolationsAndOverdue(t *testing.T) {
 	if err != nil || len(v) != 2 || v[0].Rule != "owner-fast" {
 		t.Fatalf("both prod findings have no owner after 48h: %+v %v", v, err)
 	}
-	if _, err := s.Assign(Assignment{ID: "CVE-2026-1", Project: "shop", Owner: "bob", Due: "2026-10-02"}); err != nil {
+	if _, err := s.Assign(Assignment{ID: "CVE-2026-1", Project: "shop", Owner: Set("bob"), Due: Set(time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC))}); err != nil {
 		t.Fatal(err)
 	}
 	v, _ = s.Violations()

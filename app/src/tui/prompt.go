@@ -221,13 +221,13 @@ func (m *app) picked() []query.Issue {
 // startBulkAssign asks once for the owner, due date and ticket of every open
 // environment of the selected issues.
 func (m *app) startBulkAssign() {
-	as := ops.Assignments(m.picked(), "x", "", "")
+	as := ops.Assignments(m.picked(), ops.Assignment{Owner: ops.Set("x")})
 	if len(as) == 0 {
 		m.fail("nothing to assign in the selected issues")
 		return
 	}
 	title := fmt.Sprintf("Assign %s, %s", plural(len(m.fnd.sel), "issue", "issues"), plural(len(as), "open finding", "open findings"))
-	m.openBound(&prompt{kind: pkBulkAssign, title: title, hint: "empty keeps a value, " + ops.ClearMark + " clears it; due is YYYY-MM-DD; a person's owner replaces the project's default",
+	m.openBound(&prompt{kind: pkBulkAssign, title: title, hint: ops.AssignHint + "; a person's owner replaces the project's default",
 		fields: []field{{label: "Owner"}, {label: "Due"}, {label: "Ticket"}}})
 }
 
@@ -280,7 +280,7 @@ func (m *app) startAssign(whole bool) {
 		return oneLine("Assign " + a.ID + " in " + where(a.Project, env))
 	}
 	p := &prompt{kind: pkAssign, assign: a, selEnv: t.Env, retitle: retitle,
-		hint:   "empty keeps a value, " + ops.ClearMark + " clears it; due is YYYY-MM-DD" + wholeHint,
+		hint:   ops.AssignHint + wholeHint,
 		fields: []field{{label: "Owner"}, {label: "Due"}, {label: "Ticket"}}}
 	p.fields[0].in.set(t.Owner)
 	if !t.Due.IsZero() {
@@ -347,7 +347,13 @@ func (m *app) promptSubmit() tea.Cmd {
 			p.problem = "give an owner, a due date or a ticket"
 			return nil
 		}
-		as := ops.Assignments(m.picked(), val(0), val(1), val(2))
+		tmpl, err := ops.ParseAssignment(val(0), val(1), val(2))
+		if err != nil {
+			p.problem = err.Error()
+			m.fail(err.Error())
+			return nil
+		}
+		as := ops.Assignments(m.picked(), tmpl)
 		if len(as) == 0 {
 			p.problem = "nothing left to assign in the selected issues"
 			return nil
@@ -367,7 +373,13 @@ func (m *app) promptSubmit() tea.Cmd {
 			m.prm = nil
 			return nil
 		}
-		a.Owner, a.Due, a.Ticket = val(0), val(1), val(2)
+		parsed, err := ops.ParseAssignment(val(0), val(1), val(2))
+		if err != nil {
+			p.problem = err.Error()
+			m.fail(err.Error())
+			return nil
+		}
+		a.Owner, a.Due, a.Ticket = parsed.Owner, parsed.Due, parsed.Ticket
 		return m.start("saving...", "assign "+a.ID+" "+where(a.Project, a.Env), reList|reDetail, p, assignCmd(m.b, a))
 	case pkEdit:
 		vals := make([]string, len(p.fields))

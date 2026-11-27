@@ -36,7 +36,7 @@ import (
 // version is set at build time: -ldflags "-X main.version=v1.2.3".
 var version = "dev"
 
-var usage = strings.Replace(strings.Replace(usageText, "{{project-flags}}", strings.TrimRight(projectfile.FlagHelp("      "), "\n"), 1), "{{finding-actions}}", ops.ActionUsage(), 1)
+var usage = strings.Replace(usageText, "{{project-flags}}", strings.TrimRight(projectfile.FlagHelp("      "), "\n"), 1)
 
 const usageText = `usage: cvewatch [-root DIR] [-v] <command>
 
@@ -69,8 +69,14 @@ Projects and technologies
   settings list|get|set|unset|add|diff|schema  view and change config.yaml, techs.yaml and sources (settings without arguments explains; -yes writes)
 
 Tracking
+  fix    ID -project P [-env E] [-note N]      mark a fix as applied
+  ignore ID -project P [-env E] [-note N]      accepted or not applicable
+  not-affected ID -project P [-env E] -note WHY   assert it does not apply here (reason required)
+  reopen ID -project P [-env E] [-note N]      put a finding back to open
+  assign ID -project P [-env E] [-owner O] [-due YYYY-MM-DD] [-ticket T]   owner, deadline, ticket ("-" clears)
   evidence ID [-vendor V] [-project P] [-json] evidence pack: timeline, per-environment status, audit trail
-{{finding-actions}}
+  evidence add ID -project P [-env E] [-note N] [-url U]   attach a note and link as evidence
+  pin    ID -project P [-off]                  pin to the top of the project's lists, or take the pin off
 
 Reports
   export [-format json|csv|md|sarif] [-min S] [-vendor V] [-project P] [-env E] [-published T] [-all]   open findings with every environment's status
@@ -524,9 +530,16 @@ func showCalendar(s *ops.Session, args []string) error {
 	return nil
 }
 
+func reportWarning(w error) error {
+	if w != nil {
+		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
+	return nil
+}
+
 func resolve(s *ops.Session, name string, args []string, st model.Status) error {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	act := ops.Action("status")
+	act := ops.StatusAction
 	project := fs.String("project", "", act.Doc("project"))
 	env := fs.String("env", "", act.Doc("env"))
 	note := fs.String("note", "", act.Doc("note"))
@@ -539,12 +552,12 @@ func resolve(s *ops.Session, name string, args []string, st model.Status) error 
 		return err
 	}
 	fmt.Printf("%d finding(s) set to %s\n", out.Findings, st)
-	return out.Warning
+	return reportWarning(out.Warning)
 }
 
 func assign(s *ops.Session, args []string) error {
 	fs := flag.NewFlagSet("assign", flag.ContinueOnError)
-	act := ops.Action("assign")
+	act := ops.AssignAction
 	project := fs.String("project", "", act.Doc("project"))
 	env := fs.String("env", "", act.Doc("env"))
 	owner := fs.String("owner", "", act.Doc("owner"))
@@ -554,17 +567,22 @@ func assign(s *ops.Session, args []string) error {
 	if err != nil {
 		return err
 	}
-	out, err := s.Assign(ops.Assignment{ID: id, Project: *project, Env: model.Env(*env), Owner: *owner, Due: *due, Ticket: *ticket})
+	a, err := ops.ParseAssignment(*owner, *due, *ticket)
+	if err != nil {
+		return err
+	}
+	a.ID, a.Project, a.Env = id, *project, model.Env(*env)
+	out, err := s.Assign(a)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("%d finding(s) updated\n", out.Findings)
-	return out.Warning
+	return reportWarning(out.Warning)
 }
 
 func pin(s *ops.Session, args []string) error {
 	fs := flag.NewFlagSet("pin", flag.ContinueOnError)
-	act := ops.Action("pin")
+	act := ops.PinAction
 	project := fs.String("project", "", act.Doc("project"))
 	off := fs.Bool("off", false, act.Doc("off"))
 	id, err := idAndFlags(fs, args)
@@ -580,13 +598,13 @@ func pin(s *ops.Session, args []string) error {
 		word = "unpinned"
 	}
 	fmt.Printf("%d finding(s) %s\n", out.Findings, word)
-	return out.Warning
+	return reportWarning(out.Warning)
 }
 
 func evidenceCmd(s *ops.Session, args []string) error {
 	if len(args) > 0 && args[0] == "add" {
 		fs := flag.NewFlagSet("evidence add", flag.ContinueOnError)
-		act := ops.Action("attach")
+		act := ops.AttachAction
 		project := fs.String("project", "", act.Doc("project"))
 		env := fs.String("env", "", act.Doc("env"))
 		note := fs.String("note", "", act.Doc("note"))
@@ -600,7 +618,7 @@ func evidenceCmd(s *ops.Session, args []string) error {
 			return err
 		}
 		fmt.Printf("evidence attached to %d finding(s)\n", out.Findings)
-		return out.Warning
+		return reportWarning(out.Warning)
 	}
 	fs := flag.NewFlagSet("evidence", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "print JSON instead of markdown")

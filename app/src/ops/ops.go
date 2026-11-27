@@ -398,12 +398,13 @@ func (s *Session) Resolve(c Change) (Outcome, error) {
 		audit.Event{Action: "status", Status: string(c.Status), Note: note})
 }
 
-// Assignment sets who handles findings and by when. An empty field is left
-// as it is; ClearMark (or ClearDue for Due) clears it. Due is a date, YYYY-MM-DD.
+// Assignment sets who handles findings and by when; a kept Edit leaves a value as it is.
 type Assignment struct {
-	ID, Project        string
-	Env                model.Env
-	Owner, Due, Ticket string
+	ID, Project string
+	Env         model.Env
+	Owner       Edit[string]
+	Due         Edit[time.Time]
+	Ticket      Edit[string]
 }
 
 func (s *Session) Assign(a Assignment) (Outcome, error) {
@@ -451,27 +452,18 @@ func (s *Session) assignInMemory(a Assignment) (int, string, audit.Event, error)
 func (a Assignment) update() (ledger.Update, audit.Event, error) {
 	var u ledger.Update
 	var parts []string
-	if a.Owner != "" {
-		v := clean(strings.TrimPrefix(a.Owner, ClearMark), 100)
+	if !a.Owner.Kept() {
+		v := clean(a.Owner.Value(), 100)
 		u.Owner = &v
 		parts = append(parts, "owner="+v)
 	}
-	if a.Ticket != "" {
-		v := ""
-		if a.Ticket != ClearMark {
-			v = clean(a.Ticket, 300)
-		}
+	if !a.Ticket.Kept() {
+		v := clean(a.Ticket.Value(), 300)
 		u.Ticket = &v
 		parts = append(parts, "ticket="+v)
 	}
-	if a.Due != "" {
-		var d time.Time
-		if a.Due != ClearDue && a.Due != ClearMark {
-			var err error
-			if d, err = time.Parse("2006-01-02", a.Due); err != nil {
-				return u, audit.Event{}, fmt.Errorf("due must look like 2026-11-30: %w", err)
-			}
-		}
+	if !a.Due.Kept() {
+		d := a.Due.Value()
 		u.Due = &d
 		parts = append(parts, "due="+d.Format("2006-01-02"))
 	}

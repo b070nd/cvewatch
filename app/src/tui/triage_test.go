@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/b070nd/cvewatch/app/src/ledger"
 	"github.com/b070nd/cvewatch/app/src/model"
 	"github.com/b070nd/cvewatch/app/src/ops"
 )
@@ -141,7 +142,7 @@ func TestBulkNotAffectedNeedsAReasonAndKeepsThePrompt(t *testing.T) {
 	d.press("ctrl+a")
 	d.want("3 selected")
 	d.press("n", "enter")
-	d.want("Reason (required)", "problem: a not-affected statement needs a reason")
+	d.want("Reason (required)", "a not-affected statement needs a reason", "nothing was saved")
 	a := d.m.(*app)
 	if len(a.fnd.sel) != 3 || a.prm == nil {
 		t.Fatal("a refusal keeps the selection and the prompt")
@@ -154,7 +155,7 @@ func TestBulkNotAffectedNeedsAReasonAndKeepsThePrompt(t *testing.T) {
 	}
 }
 
-func TestBulkStopsAtTheFirstRefusalAndKeepsWhatLanded(t *testing.T) {
+func TestBulkIsAllOrNothing(t *testing.T) {
 	b := newFake(t, nil)
 	d := start(t, b, Options{})
 	d.screen("findings")
@@ -169,11 +170,20 @@ func TestBulkStopsAtTheFirstRefusalAndKeepsWhatLanded(t *testing.T) {
 	// ops refuses the change of a project that does not exist any more
 	cs[2].Project = "gone"
 	msg := bulkCmd(b, cs)().(bulkMsg)
-	if msg.err == nil || !strings.Contains(msg.err.Error(), "2 of 3 changes written") {
+	if msg.err == nil || !strings.Contains(msg.err.Error(), "change 3 of 3") || !strings.Contains(msg.err.Error(), "nothing was saved") {
 		t.Fatalf("msg %+v", msg)
 	}
-	if len(msg.done) == 0 || len(msg.done) == 3 {
-		t.Fatalf("the issues that are done are %v", msg.done)
+	if len(msg.done) != 0 {
+		t.Fatalf("nothing is done: %v", msg.done)
+	}
+	state, err := b.st.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range ledger.New(state).Findings() {
+		if f.Status != model.StatusOpen {
+			t.Fatalf("nothing was saved, yet %s is %s", f.Key(), f.Status)
+		}
 	}
 }
 
