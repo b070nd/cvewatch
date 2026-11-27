@@ -24,9 +24,9 @@ type Field struct {
 // flags after the ID, and the usage summary.
 type Command struct{ Words, Flags, Summary string }
 
-// ActionSpec describes one write on a finding. The CLI usage text and flags,
-// the MCP tool and its schema, and the TUI hints are all built from
-// ActionTable, so a new action is one row here plus its case in Session.
+// ActionSpec describes one write on a finding. The CLI usage and flag help and
+// the MCP input schema are built from it; the conformance tests require a CLI
+// command and an MCP tool for each row.
 type ActionSpec struct {
 	Name   string
 	MCP    string // the MCP tool name

@@ -575,11 +575,11 @@ func pin(s *ops.Session, args []string) error {
 	if err != nil {
 		return err
 	}
+	word := "pinned"
 	if *off {
-		fmt.Printf("%d finding(s) unpinned\n", out.Findings)
-		return out.Warning
+		word = "unpinned"
 	}
-	fmt.Printf("%d finding(s) pinned\n", out.Findings)
+	fmt.Printf("%d finding(s) %s\n", out.Findings, word)
 	return out.Warning
 }
 

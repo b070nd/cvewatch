@@ -97,7 +97,7 @@ func (s *server) pin(_ context.Context, _ *mcp.CallToolRequest, in pinIn) (*mcp.
 	var out statusOut
 	err := s.with(func(sess *ops.Session) (err error) {
 		o, err := sess.Pin(in.ID, in.Project, !in.Off)
-		out.Updated = o.Findings
+		out.Updated, out.Warning = o.Findings, warningText(o.Warning)
 		return err
 	})
 	return nil, out, err
@@ -284,7 +284,15 @@ type statusIn struct {
 }
 
 type statusOut struct {
-	Updated int `json:"updated"`
+	Updated int    `json:"updated"`
+	Warning string `json:"warning,omitempty"`
+}
+
+func warningText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }
 
 func (s *server) setStatus(_ context.Context, _ *mcp.CallToolRequest, in statusIn) (*mcp.CallToolResult, statusOut, error) {
@@ -292,7 +300,7 @@ func (s *server) setStatus(_ context.Context, _ *mcp.CallToolRequest, in statusI
 	err := s.with(func(sess *ops.Session) (err error) {
 		o, err := sess.Resolve(ops.Change{ID: in.ID, Project: in.Project, Env: model.Env(in.Env),
 			Status: model.Status(in.Status), Note: in.Note})
-		out.Updated = o.Findings
+		out.Updated, out.Warning = o.Findings, warningText(o.Warning)
 		return err
 	})
 	return nil, out, err
@@ -368,7 +376,7 @@ func (s *server) assign(_ context.Context, _ *mcp.CallToolRequest, in assignIn) 
 	err := s.with(func(sess *ops.Session) (err error) {
 		o, err := sess.Assign(ops.Assignment{ID: in.ID, Project: in.Project, Env: model.Env(in.Env),
 			Owner: in.Owner, Due: in.Due, Ticket: in.Ticket})
-		out.Updated = o.Findings
+		out.Updated, out.Warning = o.Findings, warningText(o.Warning)
 		return err
 	})
 	return nil, out, err
@@ -386,7 +394,7 @@ func (s *server) attach(_ context.Context, _ *mcp.CallToolRequest, in attachIn) 
 	var out statusOut
 	err := s.with(func(sess *ops.Session) (err error) {
 		o, err := sess.Attach(ops.Attachment{ID: in.ID, Project: in.Project, Env: model.Env(in.Env), Note: in.Note, URL: in.URL})
-		out.Updated = o.Findings
+		out.Updated, out.Warning = o.Findings, warningText(o.Warning)
 		return err
 	})
 	return nil, out, err

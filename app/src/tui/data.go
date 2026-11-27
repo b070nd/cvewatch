@@ -276,10 +276,18 @@ func bulkCmd(b Backend, cs []ops.Change) tea.Cmd {
 			return err
 		})
 		if err != nil {
-			return bulkMsg{err: err, done: res.Done}
+			return bulkMsg{err: withWarning(err, res.Warning), done: res.Done}
 		}
 		return bulkMsg{info: fmt.Sprintf("%s: %s in %s", changeWords[cs[0].Status], plural(res.Findings, "finding", "findings"), plural(len(res.Done), "issue", "issues")), warn: res.Warning, done: res.Done}
 	}
+}
+
+// withWarning keeps a report failure of a partial bulk write in sight.
+func withWarning(err, warn error) error {
+	if warn == nil {
+		return err
+	}
+	return fmt.Errorf("%w; also: %v", err, warn)
 }
 
 func pinCmd(b Backend, id, project string, on bool) tea.Cmd {
@@ -309,7 +317,7 @@ func bulkAssignCmd(b Backend, as []ops.Assignment) tea.Cmd {
 			return err
 		})
 		if err != nil {
-			return bulkMsg{err: err, done: res.Done}
+			return bulkMsg{err: withWarning(err, res.Warning), done: res.Done}
 		}
 		return bulkMsg{info: fmt.Sprintf("assigned: %s in %s", plural(res.Findings, "finding", "findings"), plural(len(res.Done), "issue", "issues")), warn: res.Warning, done: res.Done}
 	}

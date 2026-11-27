@@ -13,12 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - A bad `owner:` in a project file, or in a `when@ENV` block, is now refused when the configuration loads and when a project file is checked, as the TUI and the edits already did. Before, it was only caught when someone changed it.
-- When a change is saved but its report file cannot be written, the command line and the MCP tools now report the change as done and show the report problem as a warning. Before, they failed and hid how many findings changed.
+- When a change is saved but its report file cannot be written, the command line and the MCP tools now report the change as done and show the report problem as a warning (MCP in a new `warning` field of the result). Before, they failed and hid how many findings changed. A bulk change in the TUI that stops partway now shows a report problem too, next to the refusal.
 - The update period typed in the TUI project editor is now checked right away, like the vendor and the owner.
 
 ### Changed
-- Vendor, owner, profile and `update.every` use the same rule and the same message everywhere: in loading, in project file checks, in the TUI, the CLI and the MCP tools. The rules are in `model/rules.go`.
-- The command line, the MCP tools, the TUI editor and the project file now accept and refuse a project's vendor, owner, profile and update period through one check, with the same message. The CLI refuses a bad value before it opens the project file.
+- Vendor, owner, profile and `update.every` use the same rule and the same message everywhere: in loading, in project file checks, in the TUI, the CLI and the MCP tools. The rules are in `model/rules.go`, and `projectfile.Op.Check` applies them to every edit. The CLI refuses a bad value before it opens the project file.
 - The list order has one owner. The pinned, new, known-exploited and everything-else groups are defined in one place, so the report sections and the [PIN] [NEW] [KEV] badges always agree with the sort order. Nothing changes in what you see.
 - The help for status, assign, evidence and pin is written once and used by the command line and by MCP, so the two always say the same thing. A test fails if an action is missing from either.
 - The repository root's `config/` carries the shared `config.yaml.dist` (every setting, commented out) and the `techs.yaml.dist` template, the same as `cvewatch init` writes. A test keeps them, and `app/config/config.yaml.dist`, in step with the code.
