@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/b070nd/cvewatch/app/src/model"
-	"github.com/b070nd/cvewatch/app/src/priority"
 )
 
 // Link kinds, in the order Detail.Links lists them.
@@ -108,19 +107,19 @@ type Detail struct {
 
 // DetailOf builds the detail of one vulnerability and the findings to show.
 func DetailOf(v *model.Vulnerability, fs []model.Finding, now time.Time) Detail {
-	return DetailIn(v, fs, nil, now)
+	return DetailIn(v, fs, Filter{}, now)
 }
 
-// DetailIn is DetailOf with the vendor of each project (see Filter.Vendors).
-func DetailIn(v *model.Vulnerability, fs []model.Finding, vendors map[string]string, now time.Time) Detail {
+// DetailIn is DetailOf with the filter's vendors and recent window.
+func DetailIn(v *model.Vulnerability, fs []model.Finding, f Filter, now time.Time) Detail {
 	d := Detail{Issue: issue(v, now), Affected: slices.Clone(v.Affected)}
 	for _, fd := range fs {
-		d.Issue.addTarget(fd, now, vendors[fd.Project])
+		d.Issue.addTarget(fd, now, f.Vendors[fd.Project])
 		d.Targets = append(d.Targets, TargetDetail{Project: fd.Project, Env: fd.Env, Installed: slices.Clone(fd.Installed), Evidence: slices.Clone(fd.Evidence)})
 	}
-	facts := factsOf(v, d.Issue.ProdOpen)
-	facts.Pinned, facts.PinnedBy = d.Issue.Pinned, d.Issue.PinnedBy
-	d.Why = prodWhere(priority.Reasons(facts, now), d.Issue.Targets)
+	d.Issue.Recent = f.recent(d.Issue.Published, now)
+	d.Issue.explain(now)
+	d.Why = d.Issue.Why
 	d.Links = linksOf(v, fs)
 	return d
 }

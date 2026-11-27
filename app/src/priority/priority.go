@@ -28,8 +28,6 @@ type Facts struct {
 	Recent    bool // published within the recent window
 }
 
-// Tier is the group an issue sits in. Lower tiers are listed first; the
-// report sections, the list badges and Compare all read it.
 type Tier int
 
 const (
@@ -39,21 +37,25 @@ const (
 	TierRest
 )
 
-// Marks says which of the three leading groups the issue belongs to; the list
-// badges show all that apply, while Tier keeps only the first.
-func (f Facts) Marks() (pinned, recent, kev bool) {
-	return !f.Pinned.IsZero(), f.Recent, f.KEV != nil
+// Tiers lists every leading tier the issue qualifies for, in tier order.
+func (f Facts) Tiers() []Tier {
+	var out []Tier
+	if !f.Pinned.IsZero() {
+		out = append(out, TierPinned)
+	}
+	if f.Recent {
+		out = append(out, TierRecent)
+	}
+	if f.KEV != nil {
+		out = append(out, TierKEV)
+	}
+	return out
 }
 
-// Tier is the group the issue sits in.
+// Tier is the first of Tiers, or TierRest.
 func (f Facts) Tier() Tier {
-	switch pinned, recent, kev := f.Marks(); {
-	case pinned:
-		return TierPinned
-	case recent:
-		return TierRecent
-	case kev:
-		return TierKEV
+	if t := f.Tiers(); len(t) > 0 {
+		return t[0]
 	}
 	return TierRest
 }
@@ -72,7 +74,6 @@ func Compare(a, b Facts) int {
 			return c
 		}
 	}
-	// pinned issues tied on the pin time still lead with recent and KEV
 	if x, y := b2i(a.Recent), b2i(b.Recent); x != y {
 		return y - x
 	}

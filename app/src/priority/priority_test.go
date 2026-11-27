@@ -150,6 +150,16 @@ func TestOrderIsMonotoneInTier(t *testing.T) {
 	}
 }
 
+func TestTiersListEveryLeadingTierInOrder(t *testing.T) {
+	f := Facts{Pinned: now, Recent: true, KEV: &model.KEV{}}
+	if got := f.Tiers(); !slices.Equal(got, []Tier{TierPinned, TierRecent, TierKEV}) {
+		t.Errorf("tiers %v", got)
+	}
+	if got := (Facts{Severity: model.SevCritical}).Tiers(); len(got) != 0 {
+		t.Errorf("a plain issue has no leading tier: %v", got)
+	}
+}
+
 func TestTierFollowsPinnedRecentKEV(t *testing.T) {
 	cases := []struct {
 		f    Facts
