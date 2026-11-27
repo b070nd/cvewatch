@@ -9,12 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Default owners: `owner:` in a project file, and `owner:` in a `when@ENV` block for one environment. Open findings without an owner take it, new ones as they are found and existing ones on the next cycle or revalidation; an owner cvewatch set follows the default, and one a person assigned is never replaced. Set it in the TUI (Owner in a project's fields), with `cvewatch project NAME -owner [ENV=]NAME` or the MCP op `set_owner`.
 - `a` in the TUI Findings list assigns an owner, a due date or a ticket to every open environment of the marked issues at once, as one audited operation.
+- `cvewatch pin ID -project P` pins a finding from the command line, and `-off` takes the pin off. MCP agents get the same as the `pin` tool, with `off` to unpin. Pins stay shared and audited.
 
 ### Fixed
 - A bad `owner:` in a project file, or in a `when@ENV` block, is now refused when the configuration loads and when a project file is checked, as the TUI and the edits already did. Before, it was only caught when someone changed it.
+- When a change is saved but its report file cannot be written, the command line and the MCP tools now report the change as done and show the report problem as a warning. Before, they failed and hid how many findings changed.
+- The update period typed in the TUI project editor is now checked right away, like the vendor and the owner.
 
 ### Changed
 - Vendor, owner, profile and `update.every` use the same rule and the same message everywhere: in loading, in project file checks, in the TUI, the CLI and the MCP tools. The rules are in `model/rules.go`.
+- The command line, the MCP tools, the TUI editor and the project file now accept and refuse a project's vendor, owner, profile and update period through one check, with the same message. The CLI refuses a bad value before it opens the project file.
+- The list order has one owner. The pinned, new, known-exploited and everything-else groups are defined in one place, so the report sections and the [PIN] [NEW] [KEV] badges always agree with the sort order. Nothing changes in what you see.
+- The help for status, assign, evidence and pin is written once and used by the command line and by MCP, so the two always say the same thing. A test fails if an action is missing from either.
 - The repository root's `config/` carries the shared `config.yaml.dist` (every setting, commented out) and the `techs.yaml.dist` template, the same as `cvewatch init` writes. A test keeps them, and `app/config/config.yaml.dist`, in step with the code.
 - `.claude/` stays out of git as a whole, and CI fails when a file under it is tracked. `build.sh` at the repository root is part of the repository: it builds both binaries into the root folder (`./build.sh`), or the tag on HEAD into `dist/` (`./build.sh tag`).
 
