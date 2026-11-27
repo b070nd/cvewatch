@@ -804,8 +804,8 @@ func (m *app) promptVendor(p projectRow) {
 	f.in.set(p.Vendor)
 	m.editPrompt(p, "Vendor of "+p.Name, "the customer or organisation that owns the project, a lowercase name such as acme; the findings, the lists and the access rules keep vendors apart; empty clears it", []field{f},
 		func(v []string) (string, []projectfile.Op, error) {
-			if !model.ValidVendor(v[0]) {
-				return "", nil, errors.New("a vendor is lowercase letters, digits, - and _, up to 63 characters")
+			if err := model.VendorError(v[0]); err != nil {
+				return "", nil, err
 			}
 			label := "set the vendor to " + v[0]
 			if v[0] == "" {
@@ -820,8 +820,8 @@ func (m *app) promptOwner(p projectRow) {
 	owner.in.set(p.Owner)
 	m.editPrompt(p, "Owner of "+p.Name, "who handles the findings unless a person assigns another: a person, team or address; new findings and open ones nobody assigned take it. An environment gives that environment its own; empty means the whole project. An empty owner clears it", []field{owner, env},
 		func(v []string) (string, []projectfile.Op, error) {
-			if !model.ValidOwner(v[0]) {
-				return "", nil, errors.New("an owner is one line of at most 100 characters")
+			if err := model.OwnerError(v[0]); err != nil {
+				return "", nil, err
 			}
 			e := model.Env(v[1])
 			if v[1] != "" && !slices.Contains(p.Envs, v[1]) {

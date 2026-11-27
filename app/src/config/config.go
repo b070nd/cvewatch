@@ -620,8 +620,8 @@ func (b *Bundle) validate(decoded map[string]bool, og origins) []Issue {
 	if b.TUI.Editor != "" && strings.TrimSpace(b.TUI.Editor) == "" {
 		failSet("tui.editor", "tui.editor must not be blank (remove it to use $VISUAL, $EDITOR or the usual editors)")
 	}
-	if !b.Profile.Valid() {
-		failSet("profile", "profile %q is not valid (use %s)", b.Profile, profileNames())
+	if err := model.ProfileError(b.Profile); err != nil {
+		failSet("profile", "%s", err)
 	}
 	if !b.Retire.Valid() {
 		failSet("retire", "retire %q is not valid (use %s or %s)", b.Retire, model.RetireAuto, model.RetireManual)
@@ -646,15 +646,6 @@ func (b *Bundle) validate(decoded map[string]bool, og origins) []Issue {
 		failSet("retention", "retention must be at least twice the lookback, or old items could be judged again")
 	}
 	return out
-}
-
-// profileNames lists the valid profiles for an error message.
-func profileNames() string {
-	var names []string
-	for _, p := range model.Profiles() {
-		names = append(names, string(p))
-	}
-	return strings.Join(names, ", ")
 }
 
 var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -697,19 +688,21 @@ func projectErrors(p model.Project, seen map[string]bool) []fieldErr {
 		fail("name", "project name %q is empty or duplicated", p.Name)
 	}
 	seen[p.Name] = true
-	if !model.ValidVendor(p.Vendor) {
-		fail("vendor", "project %s: vendor %q is not valid (lowercase letters, digits, - and _, at most 63 characters)", p.Name, p.Vendor)
-	}
-	if !p.Profile.Valid() {
-		fail("profile", "project %s: profile %q is not valid (use %s)", p.Name, p.Profile, profileNames())
+	for _, fp := range p.Problems() {
+		if fp.Env == "" {
+			fail(fp.Field, "project %s: %s", p.Name, fp.Err)
+			continue
+		}
+		where := model.WhenPrefix + string(fp.Env)
+		if p.Environments[fp.Env].Old {
+			where = "environments." + string(fp.Env)
+		}
+		fail(where+"."+fp.Field, "project %s: %s: %s", p.Name, where, fp.Err)
 	}
 	for _, e := range p.Envs {
 		if !e.Valid() {
 			fail("envs", "project %s: %q is not a valid environment name (lowercase letters, digits, - and _)", p.Name, e)
 		}
-	}
-	if e := p.Update.Every; e != 0 && e < model.MinEvery {
-		fail("update.every", "project %s: update.every %s is shorter than the minimum of %s", p.Name, model.Span(e), model.Span(model.MinEvery))
 	}
 	for i, lf := range p.Lockfiles {
 		at := "lockfiles." + strconv.Itoa(i)

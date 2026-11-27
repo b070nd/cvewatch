@@ -237,8 +237,8 @@ func apply(root *yaml.Node, op Op) error {
 		return setVendor(root, strings.TrimSpace(op.Vendor))
 	case KindSetOwner:
 		owner := strings.TrimSpace(op.Owner)
-		if !model.ValidOwner(owner) {
-			return fmt.Errorf("invalid owner %q (one line, at most 100 characters)", owner)
+		if err := model.OwnerError(owner); err != nil {
+			return err
 		}
 		if op.Env == "" {
 			return setOwner(root, owner)
@@ -421,8 +421,8 @@ func setVendor(root *yaml.Node, vendor string) error {
 		mapDel(root, "vendor")
 		return nil
 	}
-	if !model.ValidVendor(vendor) {
-		return fmt.Errorf("invalid vendor %q (use lowercase letters, digits, - and _, at most 63 characters)", vendor)
+	if err := model.VendorError(vendor); err != nil {
+		return err
 	}
 	if mapGet(root, "vendor") != nil {
 		setStr(root, "vendor", vendor, 0)
@@ -462,8 +462,8 @@ func setProfile(root *yaml.Node, profile string) error {
 		mapDel(root, "profile")
 		return nil
 	}
-	if !model.Profile(profile).Valid() {
-		return fmt.Errorf("invalid profile %q (use %s)", profile, profileNames())
+	if err := model.ProfileError(model.Profile(profile)); err != nil {
+		return err
 	}
 	if mapGet(root, "profile") != nil {
 		setStr(root, "profile", profile, 0)
@@ -478,15 +478,6 @@ func setProfile(root *yaml.Node, profile string) error {
 	}
 	root.Content = append(root.Content[:at], append([]*yaml.Node{str("profile", 0), str(profile, 0)}, root.Content[at:]...)...)
 	return nil
-}
-
-// profileNames lists the valid profiles for an error message.
-func profileNames() string {
-	var names []string
-	for _, p := range model.Profiles() {
-		names = append(names, string(p))
-	}
-	return strings.Join(names, ", ")
 }
 
 // ParseEvery reads a period of the update block: a duration such as 30m or 1h,

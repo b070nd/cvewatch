@@ -10,7 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Default owners: `owner:` in a project file, and `owner:` in a `when@ENV` block for one environment. Open findings without an owner take it, new ones as they are found and existing ones on the next cycle or revalidation; an owner cvewatch set follows the default, and one a person assigned is never replaced. Set it in the TUI (Owner in a project's fields), with `cvewatch project NAME -owner [ENV=]NAME` or the MCP op `set_owner`.
 - `a` in the TUI Findings list assigns an owner, a due date or a ticket to every open environment of the marked issues at once, as one audited operation.
 
+### Fixed
+- A bad `owner:` in a project file, or in a `when@ENV` block, is now refused when the configuration loads and when a project file is checked, as the TUI and the edits already did. Before, it was only caught when someone changed it.
+
 ### Changed
+- Vendor, owner, profile and `update.every` use the same rule and the same message everywhere: in loading, in project file checks, in the TUI, the CLI and the MCP tools. The rules are in `model/rules.go`.
 - The repository root's `config/` carries the shared `config.yaml.dist` (every setting, commented out) and the `techs.yaml.dist` template, the same as `cvewatch init` writes. A test keeps them, and `app/config/config.yaml.dist`, in step with the code.
 - `.claude/` stays out of git as a whole, and CI fails when a file under it is tracked. `build.sh` at the repository root is part of the repository: it builds both binaries into the root folder (`./build.sh`), or the tag on HEAD into `dist/` (`./build.sh tag`).
 
