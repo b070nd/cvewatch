@@ -209,6 +209,47 @@ var OpTable = []OpSpec{
 
 var autoOff = false
 
+// Check refuses an op whose vendor, owner, profile or update period breaks the
+// project rules; apply, the CLI, the MCP tools and the TUI prompts all call it.
+func (op Op) Check() error {
+	switch op.Kind {
+	case KindSetVendor:
+		return model.VendorError(strings.TrimSpace(op.Vendor))
+	case KindSetProfile:
+		return model.ProfileError(model.Profile(strings.TrimSpace(op.Profile)))
+	case KindSetOwner:
+		if err := model.OwnerError(strings.TrimSpace(op.Owner)); err != nil {
+			return err
+		}
+		if op.Env != "" && !op.Env.Valid() {
+			return fmt.Errorf("invalid env %q (lowercase letters, digits, - and _)", op.Env)
+		}
+	case KindSetUpdate:
+		if every := strings.TrimSpace(op.Every); every != "" && every != "default" {
+			_, err := ParseEvery(every)
+			return err
+		}
+	}
+	return nil
+}
+
+// ParseOwnerFlag reads the owner flag, [ENV=]NAME; a prefix that is no
+// environment name belongs to the owner.
+func ParseOwnerFlag(v string) (model.Env, string) {
+	if env, name, ok := strings.Cut(v, "="); ok && model.Env(env).Valid() {
+		return model.Env(env), name
+	}
+	return "", v
+}
+
+// ParseProfileFlag reads the profile flag; default clears it, like empty.
+func ParseProfileFlag(v string) string {
+	if v == "default" {
+		return ""
+	}
+	return v
+}
+
 // SpecOf finds the row of a kind.
 func SpecOf(kind Kind) (OpSpec, bool) {
 	for _, s := range OpTable {

@@ -385,11 +385,7 @@ func parseProjectEdit(args []string) (projectEdit, error) {
 		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetVendor, Vendor: vendor.val})
 	}
 	if profile.set {
-		v := profile.val
-		if v == "default" {
-			v = ""
-		}
-		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetProfile, Profile: v})
+		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetProfile, Profile: projectfile.ParseProfileFlag(profile.val)})
 	}
 	if updateEvery.set || updateAuto.set {
 		op := projectfile.Op{Kind: projectfile.KindSetUpdate, Every: updateEvery.val}
@@ -459,11 +455,8 @@ func parseProjectEdit(args []string) (projectEdit, error) {
 		changes = append(changes, projectfile.Op{Kind: projectfile.KindMigrateEnvs})
 	}
 	for _, v := range owner {
-		op := projectfile.Op{Kind: projectfile.KindSetOwner, Owner: v}
-		if env, name, ok := strings.Cut(v, "="); ok && model.Env(env).Valid() {
-			op.Env, op.Owner = model.Env(env), name
-		}
-		changes = append(changes, op)
+		env, name := projectfile.ParseOwnerFlag(v)
+		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetOwner, Owner: name, Env: env})
 	}
 	for _, v := range image {
 		env, img, ok := strings.Cut(v, "=")
@@ -474,6 +467,11 @@ func parseProjectEdit(args []string) (projectEdit, error) {
 	}
 	if len(changes) == 0 {
 		return projectEdit{}, errors.New("nothing to change: use -set, -remove, -env-set, -env-unset, -image, -lock, -unlock, -lock-dev, -lock-nodev, -since, -vendor, -owner, -profile, -update-every, -update-auto, -envs, -env-add, -env-remove, -env-rename, -env-exclude, -env-include, -tech-envs or -migrate-envs (cvewatch project NAME -h lists them)")
+	}
+	for _, op := range changes {
+		if err := op.Check(); err != nil {
+			return projectEdit{}, err
+		}
 	}
 	return projectEdit{name: name, ops: changes, save: *save}, nil
 }

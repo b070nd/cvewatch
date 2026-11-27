@@ -230,21 +230,27 @@ func apply(root *yaml.Node, op Op) error {
 	case KindSetSince:
 		return setSince(root, strings.TrimSpace(op.Since))
 	case KindSetProfile:
-		return setProfile(root, strings.TrimSpace(op.Profile))
-	case KindSetUpdate:
-		return setUpdate(root, strings.TrimSpace(op.Every), op.Auto)
-	case KindSetVendor:
-		return setVendor(root, strings.TrimSpace(op.Vendor))
-	case KindSetOwner:
-		owner := strings.TrimSpace(op.Owner)
-		if err := model.OwnerError(owner); err != nil {
+		if err := op.Check(); err != nil {
 			return err
 		}
+		return setProfile(root, strings.TrimSpace(op.Profile))
+	case KindSetUpdate:
+		if err := op.Check(); err != nil {
+			return err
+		}
+		return setUpdate(root, strings.TrimSpace(op.Every), op.Auto)
+	case KindSetVendor:
+		if err := op.Check(); err != nil {
+			return err
+		}
+		return setVendor(root, strings.TrimSpace(op.Vendor))
+	case KindSetOwner:
+		if err := op.Check(); err != nil {
+			return err
+		}
+		owner := strings.TrimSpace(op.Owner)
 		if op.Env == "" {
 			return setOwner(root, owner)
-		}
-		if !op.Env.Valid() {
-			return fmt.Errorf("invalid env %q (lowercase letters, digits, - and _)", op.Env)
 		}
 		return setEnvOwner(root, op.Env, owner)
 	}
@@ -421,9 +427,6 @@ func setVendor(root *yaml.Node, vendor string) error {
 		mapDel(root, "vendor")
 		return nil
 	}
-	if err := model.VendorError(vendor); err != nil {
-		return err
-	}
 	if mapGet(root, "vendor") != nil {
 		setStr(root, "vendor", vendor, 0)
 		return nil
@@ -461,9 +464,6 @@ func setProfile(root *yaml.Node, profile string) error {
 	if profile == "" { // an empty profile clears it
 		mapDel(root, "profile")
 		return nil
-	}
-	if err := model.ProfileError(model.Profile(profile)); err != nil {
-		return err
 	}
 	if mapGet(root, "profile") != nil {
 		setStr(root, "profile", profile, 0)
