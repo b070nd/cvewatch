@@ -69,19 +69,38 @@ func build(root string, log *slog.Logger, allowWrite bool) *mcp.Server {
 	addSetupTools(srv, s, allowWrite)
 
 	if allowWrite {
-		mcp.AddTool(srv, &mcp.Tool{Name: "assign",
+		mcp.AddTool(srv, &mcp.Tool{Name: "assign", InputSchema: ops.Action("assign").Schema(),
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 			Description: "Set owner, due date or ticket for a vulnerability in a project, optionally one environment."}, s.assign)
-		mcp.AddTool(srv, &mcp.Tool{Name: "attach_evidence",
+		mcp.AddTool(srv, &mcp.Tool{Name: "attach_evidence", InputSchema: ops.Action("attach").Schema(),
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), IdempotentHint: false, OpenWorldHint: new(false)},
 			Description: "Attach a note and link (merge request, deployment, advisory) as evidence to a vulnerability in a project."}, s.attach)
-		mcp.AddTool(srv, &mcp.Tool{Name: "set_status",
+		mcp.AddTool(srv, &mcp.Tool{Name: "set_status", InputSchema: ops.Action("status").Schema(),
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 			Description: "Set the fix status (fixed, ignored, not_affected or open) of a vulnerability for a project, optionally one environment. Use fixed only after the fix is deployed there; not_affected needs a note giving the reason."}, s.setStatus)
+		mcp.AddTool(srv, &mcp.Tool{Name: "pin", InputSchema: ops.Action("pin").Schema(),
+			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
+			Description: "Pin a vulnerability to the top of a project's lists, every environment, or take the pin off with off. Pins are shared and audited."}, s.pin)
 		mcp.AddTool(srv, &mcp.Tool{Name: "refresh", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), IdempotentHint: false, OpenWorldHint: new(true)},
 			Description: "Fetch all sources now, record new findings and send Slack alerts for them. Takes about a minute."}, s.refresh)
 	}
 	return srv
+}
+
+type pinIn struct {
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Off     bool   `json:"off,omitempty"`
+}
+
+func (s *server) pin(_ context.Context, _ *mcp.CallToolRequest, in pinIn) (*mcp.CallToolResult, statusOut, error) {
+	var out statusOut
+	err := s.with(func(sess *ops.Session) (err error) {
+		o, err := sess.Pin(in.ID, in.Project, !in.Off)
+		out.Updated = o.Findings
+		return err
+	})
+	return nil, out, err
 }
 
 // withRead opens a lock-free read-only session, so a read never waits for the
@@ -257,11 +276,11 @@ func (s *server) calendar(_ context.Context, _ *mcp.CallToolRequest, in calendar
 }
 
 type statusIn struct {
-	ID      string `json:"id" jsonschema:"CVE or GHSA id"`
-	Project string `json:"project" jsonschema:"project name as in its config file"`
-	Env     string `json:"env,omitempty" jsonschema:"an environment name such as local, dev or prod; omit for all of the project's environments"`
-	Status  string `json:"status" jsonschema:"fixed, ignored, not_affected or open"`
-	Note    string `json:"note,omitempty" jsonschema:"reason, ticket, merge request or version; required for not_affected"`
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Env     string `json:"env,omitempty"`
+	Status  string `json:"status"`
+	Note    string `json:"note,omitempty"`
 }
 
 type statusOut struct {
@@ -336,12 +355,12 @@ func (s *server) violations(_ context.Context, _ *mcp.CallToolRequest, _ struct{
 }
 
 type assignIn struct {
-	ID      string `json:"id" jsonschema:"CVE or GHSA id"`
-	Project string `json:"project" jsonschema:"project name as in its config file"`
-	Env     string `json:"env,omitempty" jsonschema:"an environment name such as local, dev or prod; omit for all of the project's environments"`
-	Owner   string `json:"owner,omitempty" jsonschema:"who handles it; - clears"`
-	Due     string `json:"due,omitempty" jsonschema:"deadline YYYY-MM-DD; none clears"`
-	Ticket  string `json:"ticket,omitempty" jsonschema:"ticket or merge request link; - clears"`
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Env     string `json:"env,omitempty"`
+	Owner   string `json:"owner,omitempty"`
+	Due     string `json:"due,omitempty"`
+	Ticket  string `json:"ticket,omitempty"`
 }
 
 func (s *server) assign(_ context.Context, _ *mcp.CallToolRequest, in assignIn) (*mcp.CallToolResult, statusOut, error) {
@@ -356,11 +375,11 @@ func (s *server) assign(_ context.Context, _ *mcp.CallToolRequest, in assignIn) 
 }
 
 type attachIn struct {
-	ID      string `json:"id" jsonschema:"CVE or GHSA id"`
-	Project string `json:"project" jsonschema:"project name as in its config file"`
-	Env     string `json:"env,omitempty" jsonschema:"an environment name such as local, dev or prod; omit for all of the project's environments"`
-	Note    string `json:"note,omitempty" jsonschema:"what the evidence shows"`
-	URL     string `json:"url,omitempty" jsonschema:"advisory, merge request, change ticket or deployment record (http or https)"`
+	ID      string `json:"id"`
+	Project string `json:"project"`
+	Env     string `json:"env,omitempty"`
+	Note    string `json:"note,omitempty"`
+	URL     string `json:"url,omitempty"`
 }
 
 func (s *server) attach(_ context.Context, _ *mcp.CallToolRequest, in attachIn) (*mcp.CallToolResult, statusOut, error) {

@@ -399,7 +399,7 @@ func (s *Session) Resolve(c Change) (Outcome, error) {
 }
 
 // Assignment sets who handles findings and by when. An empty field is left
-// as it is; "-" (or "none" for Due) clears it. Due is a date, YYYY-MM-DD.
+// as it is; ClearMark (or ClearDue for Due) clears it. Due is a date, YYYY-MM-DD.
 type Assignment struct {
 	ID, Project        string
 	Env                model.Env
@@ -452,13 +452,13 @@ func (a Assignment) update() (ledger.Update, audit.Event, error) {
 	var u ledger.Update
 	var parts []string
 	if a.Owner != "" {
-		v := clean(strings.TrimPrefix(a.Owner, "-"), 100)
+		v := clean(strings.TrimPrefix(a.Owner, ClearMark), 100)
 		u.Owner = &v
 		parts = append(parts, "owner="+v)
 	}
 	if a.Ticket != "" {
 		v := ""
-		if a.Ticket != "-" {
+		if a.Ticket != ClearMark {
 			v = clean(a.Ticket, 300)
 		}
 		u.Ticket = &v
@@ -466,7 +466,7 @@ func (a Assignment) update() (ledger.Update, audit.Event, error) {
 	}
 	if a.Due != "" {
 		var d time.Time
-		if a.Due != "none" && a.Due != "-" {
+		if a.Due != ClearDue && a.Due != ClearMark {
 			var err error
 			if d, err = time.Parse("2006-01-02", a.Due); err != nil {
 				return u, audit.Event{}, fmt.Errorf("due must look like 2026-11-30: %w", err)

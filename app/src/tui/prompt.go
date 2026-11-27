@@ -227,7 +227,7 @@ func (m *app) startBulkAssign() {
 		return
 	}
 	title := fmt.Sprintf("Assign %s, %s", plural(len(m.fnd.sel), "issue", "issues"), plural(len(as), "open finding", "open findings"))
-	m.openBound(&prompt{kind: pkBulkAssign, title: title, hint: "empty keeps a value, - clears it; due is YYYY-MM-DD; a person's owner replaces the project's default",
+	m.openBound(&prompt{kind: pkBulkAssign, title: title, hint: "empty keeps a value, " + ops.ClearMark + " clears it; due is YYYY-MM-DD; a person's owner replaces the project's default",
 		fields: []field{{label: "Owner"}, {label: "Due"}, {label: "Ticket"}}})
 }
 
@@ -280,7 +280,7 @@ func (m *app) startAssign(whole bool) {
 		return oneLine("Assign " + a.ID + " in " + where(a.Project, env))
 	}
 	p := &prompt{kind: pkAssign, assign: a, selEnv: t.Env, retitle: retitle,
-		hint:   "empty keeps a value, - clears it; due is YYYY-MM-DD" + wholeHint,
+		hint:   "empty keeps a value, " + ops.ClearMark + " clears it; due is YYYY-MM-DD" + wholeHint,
 		fields: []field{{label: "Owner"}, {label: "Due"}, {label: "Ticket"}}}
 	p.fields[0].in.set(t.Owner)
 	if !t.Due.IsZero() {
