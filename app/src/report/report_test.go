@@ -1,12 +1,16 @@
 package report
 
 import (
+	"fmt"
+	"math/rand"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/b070nd/cvewatch/app/src/model"
+	"github.com/b070nd/cvewatch/app/src/priority"
 	"github.com/b070nd/cvewatch/app/src/query"
 )
 
@@ -182,5 +186,34 @@ func TestDigestListsPinnedRecentAndKnownExploitedInTheirOwnSections(t *testing.T
 	}
 	if got := strings.Join(heads, ", "); got != "PINNED (1), RECENT (1), KNOWN EXPLOITED (1), CRITICAL (1), HIGH (1)" {
 		t.Fatalf("sections: %s", got)
+	}
+}
+
+func TestSectionsConcatenateBackToTheSortedOrder(t *testing.T) {
+	r := rand.New(rand.NewSource(5))
+	sevs := []model.Severity{model.SevUnknown, model.SevLow, model.SevHigh, model.SevCritical}
+	for range 100 {
+		issues := make([]query.Issue, 25)
+		for i := range issues {
+			is := query.Issue{ID: fmt.Sprint("CVE-", i), Severity: sevs[r.Intn(4)], Recent: r.Intn(3) == 0, ProdOpen: r.Intn(2) == 0}
+			if r.Intn(3) == 0 {
+				is.KEV = &query.KEVInfo{}
+			}
+			if r.Intn(4) == 0 {
+				is.Pinned = now.Add(-time.Duration(1+r.Intn(3)) * time.Hour)
+			}
+			issues[i] = is
+		}
+		slices.SortStableFunc(issues, func(a, b query.Issue) int { return priority.Compare(a.Facts(), b.Facts()) })
+		seen := map[string]bool{}
+		prev := ""
+		for i, is := range issues {
+			if s := section(is); s != prev {
+				if seen[s] {
+					t.Fatalf("section %s split in two at %d", s, i)
+				}
+				seen[s], prev = true, s
+			}
+		}
 	}
 }

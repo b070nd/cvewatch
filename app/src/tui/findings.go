@@ -564,13 +564,14 @@ func renderFindings(total int, st *issueList, lv listView, none string, mon map[
 		}
 		is := rows[i-len(st.lead)]
 		title := oneLine(is.Untrusted.Title)
-		if is.KEV != nil {
+		pinned, recent, kev := is.Facts().Marks()
+		if kev {
 			title = "[KEV] " + title
 		}
-		if is.Recent {
+		if recent {
 			title = "[NEW] " + title
 		}
-		if !is.Pinned.IsZero() {
+		if pinned {
 			title = "[PIN] " + title
 		}
 		age := is.Age

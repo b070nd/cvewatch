@@ -226,6 +226,16 @@ func factsOf(v *model.Vulnerability, prodOpen bool) priority.Facts {
 	return priority.Facts{Severity: v.Severity, KEV: v.KEV, EPSS: v.EPSS, Published: v.Published, FirstSeen: v.FirstSeen, ProdOpen: prodOpen}
 }
 
+// Facts is what priority reads of an issue as listed.
+func (is Issue) Facts() priority.Facts {
+	f := priority.Facts{Severity: is.Severity, EPSS: is.EPSS, Published: is.Published, FirstSeen: is.FirstSeen,
+		ProdOpen: is.ProdOpen, Pinned: is.Pinned, PinnedBy: is.PinnedBy, Recent: is.Recent}
+	if is.KEV != nil {
+		f.KEV = &model.KEV{DateAdded: is.KEV.DateAdded, DueDate: is.KEV.DueDate, Ransomware: is.KEV.Ransomware}
+	}
+	return f
+}
+
 func issueFacts(l *ledger.Ledger, is *Issue) priority.Facts {
 	f := factsOf(l.Vuln(is.ID), is.ProdOpen)
 	f.Pinned, f.PinnedBy, f.Recent = is.Pinned, is.PinnedBy, is.Recent
