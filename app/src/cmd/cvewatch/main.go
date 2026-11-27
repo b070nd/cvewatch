@@ -536,12 +536,12 @@ func resolve(s *ops.Session, name string, args []string, st model.Status) error 
 	if err != nil {
 		return err
 	}
-	n, err := s.Resolve(ops.Change{ID: id, Project: *project, Env: model.Env(*env), Status: st, Note: *note})
+	out, err := s.Resolve(ops.Change{ID: id, Project: *project, Env: model.Env(*env), Status: st, Note: *note})
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%d finding(s) set to %s\n", n, st)
-	return nil
+	fmt.Printf("%d finding(s) set to %s\n", out.Findings, st)
+	return out.Warning
 }
 
 func assign(s *ops.Session, args []string) error {
@@ -555,12 +555,12 @@ func assign(s *ops.Session, args []string) error {
 	if err != nil {
 		return err
 	}
-	n, err := s.Assign(ops.Assignment{ID: id, Project: *project, Env: model.Env(*env), Owner: *owner, Due: *due, Ticket: *ticket})
+	out, err := s.Assign(ops.Assignment{ID: id, Project: *project, Env: model.Env(*env), Owner: *owner, Due: *due, Ticket: *ticket})
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%d finding(s) updated\n", n)
-	return nil
+	fmt.Printf("%d finding(s) updated\n", out.Findings)
+	return out.Warning
 }
 
 func evidenceCmd(s *ops.Session, args []string) error {
@@ -574,12 +574,12 @@ func evidenceCmd(s *ops.Session, args []string) error {
 		if err != nil {
 			return err
 		}
-		n, err := s.Attach(ops.Attachment{ID: id, Project: *project, Env: model.Env(*env), Note: *note, URL: *link})
+		out, err := s.Attach(ops.Attachment{ID: id, Project: *project, Env: model.Env(*env), Note: *note, URL: *link})
 		if err != nil {
 			return err
 		}
-		fmt.Printf("evidence attached to %d finding(s)\n", n)
-		return nil
+		fmt.Printf("evidence attached to %d finding(s)\n", out.Findings)
+		return out.Warning
 	}
 	fs := flag.NewFlagSet("evidence", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "print JSON instead of markdown")

@@ -30,35 +30,35 @@ func StatusChanges(issues []query.Issue, st model.Status, note string) []Change 
 	return out
 }
 
-// BulkResult says what a ResolveAll did.
-type BulkResult struct {
-	Applied  int      // changes that landed, in the order given
-	Findings int      // findings they changed
-	Done     []Change // the changes that landed
-	// ReportErr is set when everything was saved but a report file could not
+// Outcome says what a finding write did. The write itself returns an error
+// only when nothing was committed; Warning is a failure after the save.
+type Outcome struct {
+	Findings int      // findings changed
+	Done     []string // bulk writes: "project\x00id" of each issue whose every requested change landed
+	// Warning is set when everything was saved but a report file could not
 	// be rewritten.
-	ReportErr error
+	Warning error
 }
+
+func doneKey(project, id string) string { return project + "\x00" + id }
 
 // ResolveAll applies status changes as one operation: each is checked and
 // recorded in the audit trail on its own, the reports of the issues are
 // rewritten once, and the ledger is saved once. It stops at the first change
 // that is refused; what was applied before it is saved, and the error says
 // how far it got.
-func (s *Session) ResolveAll(cs []Change) (BulkResult, error) {
-	res, err := s.resolveAllOnce(cs)
+func (s *Session) ResolveAll(cs []Change) (Outcome, error) {
+	run := func() (Outcome, error) {
+		return s.bulkOnce(len(cs), func(i int) string { return doneKey(cs[i].Project, cs[i].ID) },
+			func(i int) (int, string, audit.Event, error) { return s.resolveInMemory(cs[i]) })
+	}
+	res, err := run()
 	if errors.Is(err, store.ErrConflict) { // another process saved first (SQLite): reload and redo once
 		if rerr := s.reload(); rerr != nil {
-			return BulkResult{}, rerr
+			return Outcome{}, rerr
 		}
-		return s.resolveAllOnce(cs)
+		return run()
 	}
-	return res, err
-}
-
-func (s *Session) resolveAllOnce(cs []Change) (BulkResult, error) {
-	res, err := s.bulkOnce(len(cs), func(i int) (int, string, audit.Event, error) { return s.resolveInMemory(cs[i]) })
-	res.Done = cs[:res.Applied]
 	return res, err
 }
 
@@ -79,15 +79,16 @@ func Assignments(issues []query.Issue, owner, due, ticket string) []Assignment {
 
 // AssignAll applies assignments as one operation, like ResolveAll: each is
 // checked and audited on its own, the reports are rewritten once and the
-// ledger is saved once. It stops at the first one refused. Done stays empty.
-func (s *Session) AssignAll(as []Assignment) (BulkResult, error) {
-	run := func() (BulkResult, error) {
-		return s.bulkOnce(len(as), func(i int) (int, string, audit.Event, error) { return s.assignInMemory(as[i]) })
+// ledger is saved once. It stops at the first one refused.
+func (s *Session) AssignAll(as []Assignment) (Outcome, error) {
+	run := func() (Outcome, error) {
+		return s.bulkOnce(len(as), func(i int) string { return doneKey(as[i].Project, as[i].ID) },
+			func(i int) (int, string, audit.Event, error) { return s.assignInMemory(as[i]) })
 	}
 	res, err := run()
 	if errors.Is(err, store.ErrConflict) {
 		if rerr := s.reload(); rerr != nil {
-			return BulkResult{}, rerr
+			return Outcome{}, rerr
 		}
 		return run()
 	}
@@ -95,10 +96,12 @@ func (s *Session) AssignAll(as []Assignment) (BulkResult, error) {
 }
 
 // bulkOnce runs n changes in memory, records each in the audit trail,
-// rewrites the reports of the issues touched and saves once.
-func (s *Session) bulkOnce(count int, one func(i int) (int, string, audit.Event, error)) (BulkResult, error) {
+// rewrites the reports of the issues touched and saves once. An issue is done
+// when every one of its changes (by key) landed.
+func (s *Session) bulkOnce(count int, key func(i int) string, one func(i int) (int, string, audit.Event, error)) (Outcome, error) {
 	var (
-		res     BulkResult
+		res     Outcome
+		applied int
 		events  []audit.Event
 		changed []string // vulnerability ids, in the order first touched
 		refused error
@@ -115,21 +118,21 @@ func (s *Session) bulkOnce(count int, one func(i int) (int, string, audit.Event,
 				done.Action, done.Note = done.Action+"-failed", "not saved: the audit log could not be written"
 				s.Audit.Append(done)
 			}
-			return BulkResult{}, fmt.Errorf("audit log: %w", err)
+			return Outcome{}, fmt.Errorf("audit log: %w", err)
 		}
 		events = append(events, ev)
-		res.Applied++
+		applied++
 		res.Findings += n
 		if !slices.Contains(changed, id) {
 			changed = append(changed, id)
 		}
 	}
-	if res.Applied > 0 {
+	if applied > 0 {
 		for _, id := range changed {
 			v := s.Ledger.Vuln(id)
 			path, err := report.Write(s.Cfg.AlertsDir, v, s.Ledger.FindingsOf(id), now)
 			if err != nil {
-				res.ReportErr = err
+				res.Warning = err
 				continue
 			}
 			v.ReportPath = path
@@ -139,12 +142,22 @@ func (s *Session) bulkOnce(count int, one func(i int) (int, string, audit.Event,
 				ev.Action, ev.Note = ev.Action+"-failed", "not saved: "+err.Error()
 				s.Audit.Append(ev)
 			}
-			return BulkResult{}, err
+			return Outcome{}, err
+		}
+	}
+	left := map[string]int{}
+	for i := range count {
+		left[key(i)]++
+	}
+	for i := range applied {
+		k := key(i)
+		if left[k]--; left[k] == 0 {
+			res.Done = append(res.Done, k)
 		}
 	}
 	if refused != nil {
-		if res.Applied > 0 {
-			refused = fmt.Errorf("%d of %d changes written, then: %w", res.Applied, count, refused)
+		if applied > 0 {
+			refused = fmt.Errorf("%d of %d changes written, then: %w", applied, count, refused)
 		}
 		return res, refused
 	}

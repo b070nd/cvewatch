@@ -72,8 +72,8 @@ func TestResolveValidatesAuditsAndPersists(t *testing.T) {
 			t.Errorf("%s must be rejected", name)
 		}
 	}
-	if n, err := s.Resolve(Change{ID: "cve-2026-1", Project: "shop", Env: model.EnvProd, Status: model.StatusFixed, Note: "MR 1"}); err != nil || n != 1 {
-		t.Fatalf("n=%d err=%v", n, err)
+	if out, err := s.Resolve(Change{ID: "cve-2026-1", Project: "shop", Env: model.EnvProd, Status: model.StatusFixed, Note: "MR 1"}); err != nil || out.Findings != 1 {
+		t.Fatalf("out=%+v err=%v", out, err)
 	}
 	if n, err := audit.Open(cfg.DataDir).Verify(); err != nil || n != 1 {
 		t.Fatalf("exactly one audit record expected, got n=%d err=%v", n, err)
@@ -196,8 +196,8 @@ func TestAssignAndAttachEvidence(t *testing.T) {
 	cfg, st := bundle(t, nil), seeded(t)
 	s := open(t, cfg, st, "alice")
 	a := Assignment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Owner: "bob", Due: "2026-11-30", Ticket: "https://tickets.test/1"}
-	if n, err := s.Assign(a); err != nil || n != 1 {
-		t.Fatalf("n=%d err=%v", n, err)
+	if out, err := s.Assign(a); err != nil || out.Findings != 1 {
+		t.Fatalf("out=%+v err=%v", out, err)
 	}
 	f := s.Ledger.FindingsOf("CVE-2026-1")[1] // order: mw, shop
 	if f.Owner != "bob" || f.Due.Format("2006-01-02") != "2026-11-30" || f.Ticket != "https://tickets.test/1" {
@@ -225,8 +225,8 @@ func TestAssignAndAttachEvidence(t *testing.T) {
 	if _, err := s.Attach(Attachment{ID: "CVE-2026-1", Project: "shop"}); err == nil {
 		t.Fatal("empty evidence must be rejected")
 	}
-	if n, err := s.Attach(Attachment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Note: "deployed in release 42\nsecond line", URL: "https://ci.test/run/42"}); err != nil || n != 1 {
-		t.Fatalf("n=%d err=%v", n, err)
+	if out, err := s.Attach(Attachment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Note: "deployed in release 42\nsecond line", URL: "https://ci.test/run/42"}); err != nil || out.Findings != 1 {
+		t.Fatalf("out=%+v err=%v", out, err)
 	}
 	f = s.Ledger.FindingsOf("CVE-2026-1")[1]
 	if len(f.Evidence) != 1 || f.Evidence[0].Actor != "alice" || strings.Contains(f.Evidence[0].Note, "\n") {
@@ -344,8 +344,8 @@ func TestRefreshWithReportsEachPhase(t *testing.T) {
 func TestPinIsSharedPerProjectAndAudited(t *testing.T) {
 	cfg, st := bundle(t, nil), seeded(t)
 	s := open(t, cfg, st, "alice")
-	if n, err := s.Pin("cve-2026-1", "shop", true); err != nil || n != 1 {
-		t.Fatalf("n=%d err=%v", n, err)
+	if out, err := s.Pin("cve-2026-1", "shop", true); err != nil || out.Findings != 1 {
+		t.Fatalf("out=%+v err=%v", out, err)
 	}
 	list, err := s.List(query.Filter{Project: "shop"})
 	if err != nil || len(list) != 1 {

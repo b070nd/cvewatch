@@ -271,8 +271,9 @@ type statusOut struct {
 func (s *server) setStatus(_ context.Context, _ *mcp.CallToolRequest, in statusIn) (*mcp.CallToolResult, statusOut, error) {
 	var out statusOut
 	err := s.with(func(sess *ops.Session) (err error) {
-		out.Updated, err = sess.Resolve(ops.Change{ID: in.ID, Project: in.Project, Env: model.Env(in.Env),
+		o, err := sess.Resolve(ops.Change{ID: in.ID, Project: in.Project, Env: model.Env(in.Env),
 			Status: model.Status(in.Status), Note: in.Note})
+		out.Updated = o.Findings
 		return err
 	})
 	return nil, out, err
@@ -346,8 +347,9 @@ type assignIn struct {
 func (s *server) assign(_ context.Context, _ *mcp.CallToolRequest, in assignIn) (*mcp.CallToolResult, statusOut, error) {
 	var out statusOut
 	err := s.with(func(sess *ops.Session) (err error) {
-		out.Updated, err = sess.Assign(ops.Assignment{ID: in.ID, Project: in.Project, Env: model.Env(in.Env),
+		o, err := sess.Assign(ops.Assignment{ID: in.ID, Project: in.Project, Env: model.Env(in.Env),
 			Owner: in.Owner, Due: in.Due, Ticket: in.Ticket})
+		out.Updated = o.Findings
 		return err
 	})
 	return nil, out, err
@@ -364,7 +366,8 @@ type attachIn struct {
 func (s *server) attach(_ context.Context, _ *mcp.CallToolRequest, in attachIn) (*mcp.CallToolResult, statusOut, error) {
 	var out statusOut
 	err := s.with(func(sess *ops.Session) (err error) {
-		out.Updated, err = sess.Attach(ops.Attachment{ID: in.ID, Project: in.Project, Env: model.Env(in.Env), Note: in.Note, URL: in.URL})
+		o, err := sess.Attach(ops.Attachment{ID: in.ID, Project: in.Project, Env: model.Env(in.Env), Note: in.Note, URL: in.URL})
+		out.Updated = o.Findings
 		return err
 	})
 	return nil, out, err

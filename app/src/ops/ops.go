@@ -386,12 +386,12 @@ func validateTarget(cfg *config.Bundle, project string, env model.Env) error {
 func clean(s string, max int) string { return query.Clip(s, max) }
 
 // Resolve applies a status change.
-func (s *Session) Resolve(c Change) (int, error) {
+func (s *Session) Resolve(c Change) (Outcome, error) {
 	if err := s.mayWrite(c.Project); err != nil { // before anything says whether the project exists
-		return 0, err
+		return Outcome{}, err
 	}
 	if err := c.validate(s.Cfg); err != nil {
-		return 0, err
+		return Outcome{}, err
 	}
 	note := clean(c.Note, 500)
 	return s.apply(c.ID, c.Project, c.Env, ledger.Update{Status: &c.Status, Note: &note},
@@ -406,16 +406,16 @@ type Assignment struct {
 	Owner, Due, Ticket string
 }
 
-func (s *Session) Assign(a Assignment) (int, error) {
+func (s *Session) Assign(a Assignment) (Outcome, error) {
 	if err := s.mayWrite(a.Project); err != nil {
-		return 0, err
+		return Outcome{}, err
 	}
 	if err := validateTarget(s.Cfg, a.Project, a.Env); err != nil {
-		return 0, err
+		return Outcome{}, err
 	}
 	u, ev, err := a.update()
 	if err != nil {
-		return 0, err
+		return Outcome{}, err
 	}
 	return s.apply(a.ID, a.Project, a.Env, u, ev)
 }
@@ -484,9 +484,9 @@ func (a Assignment) update() (ledger.Update, audit.Event, error) {
 // Pin puts an issue at the top of the lists of a project, every environment,
 // or takes it off (on false). Pins are shared: everyone who sees the project
 // sees them, and each change is audited.
-func (s *Session) Pin(id, project string, on bool) (int, error) {
+func (s *Session) Pin(id, project string, on bool) (Outcome, error) {
 	if err := s.mayWrite(project); err != nil {
-		return 0, err
+		return Outcome{}, err
 	}
 	action := "pin"
 	if !on {
@@ -502,21 +502,21 @@ type Attachment struct {
 	Note, URL   string
 }
 
-func (s *Session) Attach(a Attachment) (int, error) {
+func (s *Session) Attach(a Attachment) (Outcome, error) {
 	if err := s.mayWrite(a.Project); err != nil {
-		return 0, err
+		return Outcome{}, err
 	}
 	if err := validateTarget(s.Cfg, a.Project, a.Env); err != nil {
-		return 0, err
+		return Outcome{}, err
 	}
 	note, link := clean(a.Note, 500), strings.TrimSpace(a.URL)
 	if note == "" && link == "" {
-		return 0, errors.New("evidence needs a note or a link")
+		return Outcome{}, errors.New("evidence needs a note or a link")
 	}
 	if link != "" {
 		if u, err := url.Parse(link); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" ||
 			strings.ContainsAny(link, " \t\r\n<>|\"`\\") {
-			return 0, errors.New("the evidence link must be a plain http(s) URL")
+			return Outcome{}, errors.New("the evidence link must be a plain http(s) URL")
 		}
 	}
 	return s.apply(a.ID, a.Project, a.Env, ledger.Update{Evidence: &model.Evidence{Note: note, URL: link}},
@@ -527,34 +527,34 @@ func (s *Session) Attach(a Attachment) (int, error) {
 // memory, record in the audit log, refresh the report, save. If saving fails
 // the audit log gets a compensating entry, so it never claims a change that
 // did not land.
-func (s *Session) apply(id, project string, env model.Env, u ledger.Update, ev audit.Event) (int, error) {
-	n, err := s.applyOnce(id, project, env, u, ev)
+func (s *Session) apply(id, project string, env model.Env, u ledger.Update, ev audit.Event) (Outcome, error) {
+	out, err := s.applyOnce(id, project, env, u, ev)
 	if errors.Is(err, store.ErrConflict) { // another process saved first (SQLite): reload and redo once
 		if rerr := s.reload(); rerr != nil {
-			return 0, rerr
+			return Outcome{}, rerr
 		}
 		return s.applyOnce(id, project, env, u, ev)
 	}
-	return n, err
+	return out, err
 }
 
-func (s *Session) applyOnce(id, project string, env model.Env, u ledger.Update, ev audit.Event) (int, error) {
+func (s *Session) applyOnce(id, project string, env model.Env, u ledger.Update, ev audit.Event) (Outcome, error) {
 	if err := s.mayWrite(project); err != nil {
-		return 0, err
+		return Outcome{}, err
 	}
 	v := s.Ledger.Lookup([]string{strings.ToUpper(strings.TrimSpace(id))})
 	if v == nil {
-		return 0, fmt.Errorf("unknown vulnerability %q", id)
+		return Outcome{}, fmt.Errorf("unknown vulnerability %q", id)
 	}
 	now := s.Now()
 	u.Actor = s.Actor
 	n, err := s.Ledger.Update(v.ID, project, env, u, now)
 	if err != nil {
-		return 0, err
+		return Outcome{}, err
 	}
 	ev.Time, ev.Actor, ev.Vuln, ev.Project, ev.Env = now, s.Actor, v.ID, project, string(env)
 	if err := s.Audit.Append(ev); err != nil {
-		return 0, fmt.Errorf("audit log: %w", err) // never change anything without a record
+		return Outcome{}, fmt.Errorf("audit log: %w", err) // never change anything without a record
 	}
 	path, rerr := report.Write(s.Cfg.AlertsDir, v, s.Ledger.FindingsOf(v.ID), now)
 	if rerr == nil {
@@ -563,9 +563,9 @@ func (s *Session) applyOnce(id, project string, env model.Env, u ledger.Update, 
 	if err := s.Commit(); err != nil {
 		ev.Action, ev.Note = ev.Action+"-failed", "not saved: "+err.Error()
 		s.Audit.Append(ev)
-		return 0, err
+		return Outcome{}, err
 	}
-	return n, rerr
+	return Outcome{Findings: n, Warning: rerr}, nil
 }
 
 // Refresh fetches every source, records findings and alerts. It touches all

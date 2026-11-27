@@ -2,6 +2,8 @@ package ops
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -73,7 +75,7 @@ func TestResolveAllIsOneOperation(t *testing.T) {
 	}
 	cs = append(cs, Change{ID: "CVE-2026-1", Project: "gone", Env: model.EnvProd, Status: model.StatusFixed})
 	res, err := s.ResolveAll(cs)
-	if err == nil || !strings.Contains(err.Error(), "2 of 3 changes written") || res.Applied != 2 || res.Findings != 2 {
+	if err == nil || !strings.Contains(err.Error(), "2 of 3 changes written") || len(res.Done) != 2 || res.Findings != 2 {
 		t.Fatalf("it stops at the refusal and keeps the rest: %+v %v", res, err)
 	}
 	events, _ := s.Audit.Events()
@@ -103,5 +105,42 @@ func TestWorkspaceIsScoped(t *testing.T) {
 	}
 	if _, err := editable(t, acc, "nobody").Workspace(); !errors.Is(err, ErrDenied) {
 		t.Fatalf("no grant, no workspace: %v", err)
+	}
+}
+
+// A report file that cannot be written after the save is a warning, not a
+// failure: the change landed, so the outcome counts it and the error is nil.
+func TestReportFailureAfterSaveIsAWarning(t *testing.T) {
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	broken := func() *Session {
+		s := editable(t, nil, "alice")
+		s.Cfg.AlertsDir = filepath.Join(blocker, "alerts") // a path below a file cannot be created
+		return s
+	}
+	check := func(what string, out Outcome, err error, s *Session) {
+		t.Helper()
+		if err != nil || out.Warning == nil || out.Findings != 1 {
+			t.Fatalf("%s: want saved with a warning, got %+v %v", what, out, err)
+		}
+		if n, _ := s.Audit.Verify(); n == 0 {
+			t.Fatalf("%s: the change is not in the audit trail", what)
+		}
+	}
+	s := broken()
+	out, err := s.Resolve(Change{ID: "CVE-2026-1", Project: "shop", Status: model.StatusFixed})
+	check("single", out, err, s)
+	if left, _ := s.List(query.Filter{Project: "shop"}); len(left) != 0 {
+		t.Fatalf("single: the change did not land: %+v", left)
+	}
+
+	s = broken()
+	issues, _ := s.List(query.Filter{Project: "shop"})
+	out, err = s.ResolveAll(StatusChanges(issues, model.StatusFixed, ""))
+	check("bulk", out, err, s)
+	if len(out.Done) != 1 || out.Done[0] != "shop\x00CVE-2026-1" {
+		t.Fatalf("bulk: done %q", out.Done)
 	}
 }
