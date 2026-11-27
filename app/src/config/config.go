@@ -620,7 +620,7 @@ func (b *Bundle) validate(decoded map[string]bool, og origins) []Issue {
 	if b.TUI.Editor != "" && strings.TrimSpace(b.TUI.Editor) == "" {
 		failSet("tui.editor", "tui.editor must not be blank (remove it to use $VISUAL, $EDITOR or the usual editors)")
 	}
-	if err := model.ProfileError(b.Profile); err != nil {
+	if err := model.ProfileError(string(b.Profile)); err != nil {
 		failSet("profile", "%s", err)
 	}
 	if !b.Retire.Valid() {
@@ -690,14 +690,10 @@ func projectErrors(p model.Project, seen map[string]bool) []fieldErr {
 	seen[p.Name] = true
 	for _, fp := range p.Problems() {
 		if fp.Env == "" {
-			fail(fp.Field, "project %s: %s", p.Name, fp.Err)
+			fail(fp.Key(), "project %s: %s", p.Name, fp.Err)
 			continue
 		}
-		where := model.WhenPrefix + string(fp.Env)
-		if p.Environments[fp.Env].Old {
-			where = "environments." + string(fp.Env)
-		}
-		fail(where+"."+fp.Field, "project %s: %s: %s", p.Name, where, fp.Err)
+		fail(fp.Key(), "project %s: %s: %s", p.Name, fp.Where(), fp.Err)
 	}
 	for _, e := range p.Envs {
 		if !e.Valid() {

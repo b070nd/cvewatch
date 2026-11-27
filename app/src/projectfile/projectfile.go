@@ -11,7 +11,6 @@ import (
 	"io"
 	"reflect"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -156,6 +155,9 @@ func (f *File) Apply(ops ...Op) error {
 }
 
 func apply(root *yaml.Node, op Op) error {
+	if err := op.Check(); err != nil {
+		return err
+	}
 	tech, version := strings.TrimSpace(op.Tech), strings.TrimSpace(op.Version)
 	switch op.Kind {
 	case KindSetEnvs:
@@ -230,24 +232,12 @@ func apply(root *yaml.Node, op Op) error {
 	case KindSetSince:
 		return setSince(root, strings.TrimSpace(op.Since))
 	case KindSetProfile:
-		if err := op.Check(); err != nil {
-			return err
-		}
 		return setProfile(root, strings.TrimSpace(op.Profile))
 	case KindSetUpdate:
-		if err := op.Check(); err != nil {
-			return err
-		}
 		return setUpdate(root, strings.TrimSpace(op.Every), op.Auto)
 	case KindSetVendor:
-		if err := op.Check(); err != nil {
-			return err
-		}
 		return setVendor(root, strings.TrimSpace(op.Vendor))
 	case KindSetOwner:
-		if err := op.Check(); err != nil {
-			return err
-		}
 		owner := strings.TrimSpace(op.Owner)
 		if op.Env == "" {
 			return setOwner(root, owner)
@@ -480,29 +470,6 @@ func setProfile(root *yaml.Node, profile string) error {
 	return nil
 }
 
-// ParseEvery reads a period of the update block: a duration such as 30m or 1h,
-// or whole days such as 2d. It must be at least model.MinEvery.
-func ParseEvery(text string) (time.Duration, error) {
-	text = strings.TrimSpace(text)
-	var d time.Duration
-	var err error
-	if days, ok := strings.CutSuffix(text, "d"); ok {
-		var n int
-		if n, err = strconv.Atoi(days); err == nil {
-			d = time.Duration(n) * 24 * time.Hour
-		}
-	} else {
-		d, err = time.ParseDuration(text)
-	}
-	switch {
-	case err != nil:
-		return 0, fmt.Errorf("every must look like 30m, 1h or 2d: %w", err)
-	case d < model.MinEvery:
-		return 0, fmt.Errorf("every must be at least %s, not %s", model.Span(model.MinEvery), text)
-	}
-	return d, nil
-}
-
 // setUpdate sets the period and whether scheduled runs include the project.
 // The defaults (no period, auto on) are removed, and an empty block with them.
 func setUpdate(root *yaml.Node, every string, auto *bool) error {
@@ -511,7 +478,7 @@ func setUpdate(root *yaml.Node, every string, auto *bool) error {
 	}
 	var period time.Duration
 	if every != "" && every != "default" {
-		d, err := ParseEvery(every)
+		d, err := model.ParseEvery(every)
 		if err != nil {
 			return err
 		}

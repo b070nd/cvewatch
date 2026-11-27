@@ -88,7 +88,7 @@ func (f *File) validate(known func(tech string) bool, suggest func(name string) 
 	for _, fp := range p.Problems() {
 		switch {
 		case fp.Env != "":
-			add("error", envField(p, fp.Env)+"."+fp.Field, "%s", fp.Err)
+			add("error", fp.Key(), "%s", fp.Err)
 		case fp.Field == "update.every":
 			shortest := Op{Kind: KindSetUpdate, Every: model.Span(model.MinEvery)}
 			addFix("error", fp.Field, []Fix{{Label: "refresh every " + shortest.Every, Ops: []Op{shortest}}, {Label: "use the interval of config.yaml", Ops: []Op{{Kind: KindSetUpdate, Every: "default"}}}}, "%s", fp.Err)

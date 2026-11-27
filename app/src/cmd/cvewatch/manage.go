@@ -260,6 +260,11 @@ func projectCmd(s *ops.Session, args []string) error {
 	return showProject(s, ops.ProjectChange{Project: e.name, Ops: e.ops, Save: e.save})
 }
 
+func parseFlag(kind projectfile.Kind, v string) (model.Env, string) {
+	rule, _ := model.RuleOfOp(string(kind))
+	return rule.ParseFlag(v)
+}
+
 func listProjects(s *ops.Session) error {
 	names, err := s.ProjectNames()
 	if err != nil {
@@ -385,7 +390,8 @@ func parseProjectEdit(args []string) (projectEdit, error) {
 		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetVendor, Vendor: vendor.val})
 	}
 	if profile.set {
-		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetProfile, Profile: projectfile.ParseProfileFlag(profile.val)})
+		_, name := parseFlag(projectfile.KindSetProfile, profile.val)
+		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetProfile, Profile: name})
 	}
 	if updateEvery.set || updateAuto.set {
 		op := projectfile.Op{Kind: projectfile.KindSetUpdate, Every: updateEvery.val}
@@ -455,7 +461,7 @@ func parseProjectEdit(args []string) (projectEdit, error) {
 		changes = append(changes, projectfile.Op{Kind: projectfile.KindMigrateEnvs})
 	}
 	for _, v := range owner {
-		env, name := projectfile.ParseOwnerFlag(v)
+		env, name := parseFlag(projectfile.KindSetOwner, v)
 		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetOwner, Owner: name, Env: env})
 	}
 	for _, v := range image {
