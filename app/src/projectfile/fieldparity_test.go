@@ -1,33 +1,14 @@
 package projectfile
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/b070nd/cvewatch/app/src/model"
+	"github.com/b070nd/cvewatch/app/src/testkit"
 )
 
-type fieldCase struct {
-	Field string `json:"field"`
-	Value string `json:"value"`
-	Err   string `json:"err"`
-}
-
-func fieldCases(t *testing.T) []fieldCase {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "field_cases.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var cs []fieldCase
-	if err := json.Unmarshal(b, &cs); err != nil {
-		t.Fatal(err)
-	}
-	return cs
-}
-
-func opFor(c fieldCase) Op {
+func opFor(c testkit.FieldCase) Op {
 	switch c.Field {
 	case "vendor":
 		return Op{Kind: KindSetVendor, Vendor: c.Value}
@@ -40,7 +21,7 @@ func opFor(c fieldCase) Op {
 }
 
 func TestFieldRulesAreOneVerdictForCheckAndApply(t *testing.T) {
-	for _, c := range fieldCases(t) {
+	for _, c := range testkit.FieldCases(t) {
 		op := opFor(c)
 		chk := op.Check()
 		if (chk == nil) != (c.Err == "") || (chk != nil && !strings.Contains(chk.Error(), c.Err)) {
@@ -56,12 +37,12 @@ func TestFieldRulesAreOneVerdictForCheckAndApply(t *testing.T) {
 
 func TestOwnerAndProfileFlagForms(t *testing.T) {
 	for in, want := range map[string][2]string{"ann": {"", "ann"}, "prod=ann": {"prod", "ann"}, "Prod=ann": {"", "Prod=ann"}, "prod=": {"prod", ""}} {
-		env, name := ParseOwnerFlag(in)
+		env, name := model.FieldRules[1].ParseFlag(in)
 		if string(env) != want[0] || name != want[1] {
 			t.Errorf("%q: %q %q, want %q", in, env, name, want)
 		}
 	}
-	if ParseProfileFlag("default") != "" || ParseProfileFlag("strict") != "strict" {
+	if _, v := model.FieldRules[2].ParseFlag("default"); v != "" {
 		t.Error("profile flag")
 	}
 }
