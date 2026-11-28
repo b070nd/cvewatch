@@ -1,6 +1,8 @@
 package priority
 
 import (
+	"math/rand"
+	"slices"
 	"testing"
 	"time"
 
@@ -110,5 +112,67 @@ func TestPinnedThenRecentLeadTheOrder(t *testing.T) {
 	}
 	if r := Reasons(recentLow, now); len(r) == 0 || r[0] != "published 1h ago" {
 		t.Errorf("reasons of a recent issue: %v", r)
+	}
+}
+
+func randomFacts(r *rand.Rand) Facts {
+	f := Facts{Severity: []model.Severity{model.SevUnknown, model.SevLow, model.SevHigh, model.SevCritical}[r.Intn(4)],
+		ProdOpen: r.Intn(2) == 0, Recent: r.Intn(2) == 0, Published: now.Add(-time.Duration(r.Intn(5)) * 24 * time.Hour)}
+	if r.Intn(2) == 0 {
+		f.KEV = &model.KEV{}
+	}
+	if r.Intn(3) == 0 {
+		f.Pinned = now.Add(-time.Duration(1+r.Intn(3)) * time.Hour)
+	}
+	if r.Intn(2) == 0 {
+		f.EPSS = &model.EPSS{Score: float64(r.Intn(10)) / 10}
+	}
+	return f
+}
+
+func TestOrderIsMonotoneInTier(t *testing.T) {
+	r := rand.New(rand.NewSource(3))
+	for range 200 {
+		fs := make([]Facts, 30)
+		for i := range fs {
+			fs[i] = randomFacts(r)
+		}
+		slices.SortStableFunc(fs, Compare)
+		for i := 1; i < len(fs); i++ {
+			if fs[i-1].Tier() > fs[i].Tier() {
+				t.Fatalf("tier %d listed before tier %d", fs[i-1].Tier(), fs[i].Tier())
+			}
+		}
+		a, b := randomFacts(r), randomFacts(r)
+		if a.Tier() < b.Tier() && Compare(a, b) >= 0 || a.Tier() > b.Tier() && Compare(a, b) <= 0 {
+			t.Fatalf("lower tier must compare first: %v %v", a, b)
+		}
+	}
+}
+
+func TestTiersListEveryLeadingTierInOrder(t *testing.T) {
+	f := Facts{Pinned: now, Recent: true, KEV: &model.KEV{}}
+	if got := f.Tiers(); !slices.Equal(got, []Tier{TierPinned, TierRecent, TierKEV}) {
+		t.Errorf("tiers %v", got)
+	}
+	if got := (Facts{Severity: model.SevCritical}).Tiers(); len(got) != 0 {
+		t.Errorf("a plain issue has no leading tier: %v", got)
+	}
+}
+
+func TestTierFollowsPinnedRecentKEV(t *testing.T) {
+	cases := []struct {
+		f    Facts
+		want Tier
+	}{
+		{Facts{Pinned: now, Recent: true, KEV: &model.KEV{}}, TierPinned},
+		{Facts{Recent: true, KEV: &model.KEV{}}, TierRecent},
+		{Facts{KEV: &model.KEV{}}, TierKEV},
+		{Facts{Severity: model.SevCritical}, TierRest},
+	}
+	for _, c := range cases {
+		if got := c.f.Tier(); got != c.want {
+			t.Errorf("%+v: tier %d, want %d", c.f, got, c.want)
+		}
 	}
 }

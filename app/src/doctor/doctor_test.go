@@ -492,7 +492,7 @@ func TestAPeriodUnderTheMinimumFailsAndOverThirtyDaysWarns(t *testing.T) {
 	root := newRoot(t, nil)
 	put(t, root, "config/projects/shop.yaml", "name: shop\nenvs: [prod]\nupdate: {every: 1m}\n")
 	r := Run(context.Background(), root, Options{})
-	if c := want(t, r, "config", "loads", Fail); !strings.Contains(c.Detail, "shop") || !strings.Contains(c.Detail, "minimum of 5m") {
+	if c := want(t, r, "config", "loads", Fail); !strings.Contains(c.Detail, "shop") || !strings.Contains(c.Detail, "at least 5m") {
 		t.Errorf("detail = %q", c.Detail)
 	}
 

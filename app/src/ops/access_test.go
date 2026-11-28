@@ -2,6 +2,9 @@ package ops
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -27,7 +30,7 @@ func TestAccessIsDecidedFirst(t *testing.T) {
 	for _, project := range []string{"mw", "no-such-project"} { // one that exists, one that does not: the same answer
 		_, err := bob.Resolve(Change{ID: "CVE-2026-1", Project: project, Env: model.EnvProd, Status: model.StatusFixed})
 		denied("resolve "+project, err)
-		_, err = bob.Assign(Assignment{ID: "CVE-2026-1", Project: project, Owner: "x"})
+		_, err = bob.Assign(Assignment{ID: "CVE-2026-1", Project: project, Owner: Set("x")})
 		denied("assign "+project, err)
 		_, err = bob.Attach(Attachment{ID: "CVE-2026-1", Project: project, Note: "x"})
 		denied("attach "+project, err)
@@ -56,8 +59,7 @@ func TestAccessIsDecidedFirst(t *testing.T) {
 	}
 }
 
-// A bulk status change is one operation: one audit record per change, and a
-// refusal stops it without losing what landed before.
+// A bulk status change is all or nothing, with one audit record per change.
 func TestResolveAllIsOneOperation(t *testing.T) {
 	s := editable(t, nil, "alice")
 	issues, err := s.List(query.Filter{})
@@ -71,10 +73,20 @@ func TestResolveAllIsOneOperation(t *testing.T) {
 	if len(StatusChanges(issues, model.StatusOpen, "")) != 0 {
 		t.Fatal("nothing is closed, so nothing reopens")
 	}
-	cs = append(cs, Change{ID: "CVE-2026-1", Project: "gone", Env: model.EnvProd, Status: model.StatusFixed})
-	res, err := s.ResolveAll(cs)
-	if err == nil || !strings.Contains(err.Error(), "2 of 3 changes written") || res.Applied != 2 || res.Findings != 2 {
-		t.Fatalf("it stops at the refusal and keeps the rest: %+v %v", res, err)
+	bad := append(slices.Clone(cs), Change{ID: "CVE-2026-1", Project: "gone", Env: model.EnvProd, Status: model.StatusFixed})
+	res, err := s.ResolveAll(bad)
+	if err == nil || !strings.Contains(err.Error(), "change 3 of 3 (CVE-2026-1 in gone/prod)") || !strings.Contains(err.Error(), "nothing was saved") || len(res.Done) != 0 {
+		t.Fatalf("a refusal names the change and saves nothing: %+v %v", res, err)
+	}
+	if events, _ := s.Audit.Events(); len(events) != 0 {
+		t.Fatalf("no audit record: %+v", events)
+	}
+	if left, _ := s.List(query.Filter{}); len(left) != 1 || len(left[0].Targets) != 2 {
+		t.Fatalf("the ledger is as it was: %+v", left)
+	}
+	res, err = s.ResolveAll(cs)
+	if err != nil || len(res.Done) != 2 || res.Findings != 2 {
+		t.Fatalf("all of it lands: %+v %v", res, err)
 	}
 	events, _ := s.Audit.Events()
 	n := 0
@@ -103,5 +115,41 @@ func TestWorkspaceIsScoped(t *testing.T) {
 	}
 	if _, err := editable(t, acc, "nobody").Workspace(); !errors.Is(err, ErrDenied) {
 		t.Fatalf("no grant, no workspace: %v", err)
+	}
+}
+
+// A report that cannot be written after the save is a warning, not a failure.
+func TestReportFailureAfterSaveIsAWarning(t *testing.T) {
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	broken := func() *Session {
+		s := editable(t, nil, "alice")
+		s.Cfg.AlertsDir = filepath.Join(blocker, "alerts") // a path below a file cannot be created
+		return s
+	}
+	check := func(what string, out Outcome, err error, s *Session) {
+		t.Helper()
+		if err != nil || out.Warning == nil || out.Findings != 1 {
+			t.Fatalf("%s: want saved with a warning, got %+v %v", what, out, err)
+		}
+		if n, _ := s.Audit.Verify(); n == 0 {
+			t.Fatalf("%s: the change is not in the audit trail", what)
+		}
+	}
+	s := broken()
+	out, err := s.Resolve(Change{ID: "CVE-2026-1", Project: "shop", Status: model.StatusFixed})
+	check("single", out, err, s)
+	if left, _ := s.List(query.Filter{Project: "shop"}); len(left) != 0 {
+		t.Fatalf("single: the change did not land: %+v", left)
+	}
+
+	s = broken()
+	issues, _ := s.List(query.Filter{Project: "shop"})
+	out, err = s.ResolveAll(StatusChanges(issues, model.StatusFixed, ""))
+	check("bulk", out, err, s)
+	if len(out.Done) != 1 || out.Done[0] != "shop\x00CVE-2026-1" {
+		t.Fatalf("bulk: done %q", out.Done)
 	}
 }

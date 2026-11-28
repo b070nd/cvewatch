@@ -126,10 +126,12 @@ func TestLoadLenientDropsBrokenProjects(t *testing.T) {
 
 func TestLoadStillFailsOnBrokenProject(t *testing.T) {
 	cases := map[string]struct{ body, want string }{
-		"yaml": {"name: a\ntechs: [\n", "a.yaml"},
-		"key":  {"name: a\nbogus: 1\n", "bogus"},
-		"env":  {"name: a\nenvs: [QA]\n", `"QA" is not a valid environment name`},
-		"lock": {"name: a\nlockfiles: [{type: nope, path: x}]\n", `lockfile type "nope"`},
+		"yaml":      {"name: a\ntechs: [\n", "a.yaml"},
+		"key":       {"name: a\nbogus: 1\n", "bogus"},
+		"env":       {"name: a\nenvs: [QA]\n", `"QA" is not a valid environment name`},
+		"lock":      {"name: a\nlockfiles: [{type: nope, path: x}]\n", `lockfile type "nope"`},
+		"owner":     {"name: a\nowner: " + strings.Repeat("a", 101) + "\n", "invalid owner"},
+		"env owner": {"name: a\nenvs: [prod]\nwhen@prod:\n  owner: " + strings.Repeat("a", 101) + "\n", "when@prod: invalid owner"},
 	}
 	for name, c := range cases {
 		root := t.TempDir()

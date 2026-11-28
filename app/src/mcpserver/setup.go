@@ -252,8 +252,20 @@ func (in projectIn) change(save bool) ops.ProjectChange {
 	return c
 }
 
+func (in projectIn) check() error {
+	for _, op := range in.change(false).Ops {
+		if err := op.Check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *server) previewProject(_ context.Context, _ *mcp.CallToolRequest, in projectIn) (*mcp.CallToolResult, ops.ProjectPreview, error) {
 	var out ops.ProjectPreview
+	if err := in.check(); err != nil {
+		return nil, out, err
+	}
 	err := s.withRead(func(sess *ops.Session) (err error) {
 		sess.Actor = "mcp:" + audit.Actor()
 		out, err = sess.EditProject(in.change(false))
@@ -264,6 +276,9 @@ func (s *server) previewProject(_ context.Context, _ *mcp.CallToolRequest, in pr
 
 func (s *server) editProject(_ context.Context, _ *mcp.CallToolRequest, in projectIn) (*mcp.CallToolResult, ops.ProjectPreview, error) {
 	var out ops.ProjectPreview
+	if err := in.check(); err != nil {
+		return nil, out, err
+	}
 	err := s.with(func(sess *ops.Session) (err error) {
 		out, err = sess.EditProject(in.change(true))
 		return err

@@ -85,19 +85,19 @@ func (f *File) validate(known func(tech string) bool, suggest func(name string) 
 	if strings.TrimSpace(p.Name) == "" {
 		add("error", "name", "the project needs a name")
 	}
-	if !model.ValidVendor(p.Vendor) {
-		add("error", "vendor", "invalid vendor %q (use lowercase letters, digits, - and _, at most 63 characters)", p.Vendor)
-	}
-	if !p.Profile.Valid() {
-		add("error", "profile", "invalid profile %q (use %s)", p.Profile, profileNames())
+	for _, fp := range p.Problems() {
+		switch {
+		case fp.Env != "":
+			add("error", fp.Key(), "%s", fp.Err)
+		case fp.Field == "update.every":
+			shortest := Op{Kind: KindSetUpdate, Every: model.Span(model.MinEvery)}
+			addFix("error", fp.Field, []Fix{{Label: "refresh every " + shortest.Every, Ops: []Op{shortest}}, {Label: "use the interval of config.yaml", Ops: []Op{{Kind: KindSetUpdate, Every: "default"}}}}, "%s", fp.Err)
+		default:
+			add("error", fp.Field, "%s", fp.Err)
+		}
 	}
 	if p.Since.After(time.Now()) {
 		add("warning", "since", "since %s is in the future, so every dated vulnerability is skipped for now", FormatSince(p.Since))
-	}
-	if e := p.Update.Every; e != 0 && e < model.MinEvery {
-		shortest := Op{Kind: KindSetUpdate, Every: model.Span(model.MinEvery)}
-		addFix("error", "update.every", []Fix{{Label: "refresh every " + shortest.Every, Ops: []Op{shortest}}, {Label: "use the interval of config.yaml", Ops: []Op{{Kind: KindSetUpdate, Every: "default"}}}},
-			"update.every %s is shorter than the minimum of %s", model.Span(e), model.Span(model.MinEvery))
 	}
 	enabled := map[model.Env]bool{}
 	for i, e := range p.EffectiveEnvs() {

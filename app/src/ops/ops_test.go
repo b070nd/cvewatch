@@ -72,8 +72,8 @@ func TestResolveValidatesAuditsAndPersists(t *testing.T) {
 			t.Errorf("%s must be rejected", name)
 		}
 	}
-	if n, err := s.Resolve(Change{ID: "cve-2026-1", Project: "shop", Env: model.EnvProd, Status: model.StatusFixed, Note: "MR 1"}); err != nil || n != 1 {
-		t.Fatalf("n=%d err=%v", n, err)
+	if out, err := s.Resolve(Change{ID: "cve-2026-1", Project: "shop", Env: model.EnvProd, Status: model.StatusFixed, Note: "MR 1"}); err != nil || out.Findings != 1 {
+		t.Fatalf("out=%+v err=%v", out, err)
 	}
 	if n, err := audit.Open(cfg.DataDir).Verify(); err != nil || n != 1 {
 		t.Fatalf("exactly one audit record expected, got n=%d err=%v", n, err)
@@ -195,24 +195,23 @@ func TestNotAffectedStatementNeedsAReason(t *testing.T) {
 func TestAssignAndAttachEvidence(t *testing.T) {
 	cfg, st := bundle(t, nil), seeded(t)
 	s := open(t, cfg, st, "alice")
-	a := Assignment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Owner: "bob", Due: "2026-11-30", Ticket: "https://tickets.test/1"}
-	if n, err := s.Assign(a); err != nil || n != 1 {
-		t.Fatalf("n=%d err=%v", n, err)
+	a := Assignment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Owner: Set("bob"), Due: Set(time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)), Ticket: Set("https://tickets.test/1")}
+	if out, err := s.Assign(a); err != nil || out.Findings != 1 {
+		t.Fatalf("out=%+v err=%v", out, err)
 	}
 	f := s.Ledger.FindingsOf("CVE-2026-1")[1] // order: mw, shop
 	if f.Owner != "bob" || f.Due.Format("2006-01-02") != "2026-11-30" || f.Ticket != "https://tickets.test/1" {
 		t.Fatalf("assignment: %+v", f)
 	}
 	for name, bad := range map[string]Assignment{
-		"due":     {ID: "CVE-2026-1", Project: "shop", Due: "next week"},
 		"nothing": {ID: "CVE-2026-1", Project: "shop"},
-		"project": {ID: "CVE-2026-1", Project: "nope", Owner: "x"},
+		"project": {ID: "CVE-2026-1", Project: "nope", Owner: Set("x")},
 	} {
 		if _, err := s.Assign(bad); err == nil {
 			t.Errorf("%s must be rejected", name)
 		}
 	}
-	if _, err := s.Assign(Assignment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Owner: "-", Due: "none"}); err != nil {
+	if _, err := s.Assign(Assignment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Owner: Clear[string](), Due: Clear[time.Time]()}); err != nil {
 		t.Fatal(err)
 	}
 	if f := s.Ledger.FindingsOf("CVE-2026-1")[1]; f.Owner != "" || !f.Due.IsZero() || f.Ticket != "https://tickets.test/1" {
@@ -225,8 +224,8 @@ func TestAssignAndAttachEvidence(t *testing.T) {
 	if _, err := s.Attach(Attachment{ID: "CVE-2026-1", Project: "shop"}); err == nil {
 		t.Fatal("empty evidence must be rejected")
 	}
-	if n, err := s.Attach(Attachment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Note: "deployed in release 42\nsecond line", URL: "https://ci.test/run/42"}); err != nil || n != 1 {
-		t.Fatalf("n=%d err=%v", n, err)
+	if out, err := s.Attach(Attachment{ID: "CVE-2026-1", Project: "shop", Env: model.EnvProd, Note: "deployed in release 42\nsecond line", URL: "https://ci.test/run/42"}); err != nil || out.Findings != 1 {
+		t.Fatalf("out=%+v err=%v", out, err)
 	}
 	f = s.Ledger.FindingsOf("CVE-2026-1")[1]
 	if len(f.Evidence) != 1 || f.Evidence[0].Actor != "alice" || strings.Contains(f.Evidence[0].Note, "\n") {
@@ -245,7 +244,7 @@ func TestPolicyViolationsAndOverdue(t *testing.T) {
 	if err != nil || len(v) != 2 || v[0].Rule != "owner-fast" {
 		t.Fatalf("both prod findings have no owner after 48h: %+v %v", v, err)
 	}
-	if _, err := s.Assign(Assignment{ID: "CVE-2026-1", Project: "shop", Owner: "bob", Due: "2026-10-02"}); err != nil {
+	if _, err := s.Assign(Assignment{ID: "CVE-2026-1", Project: "shop", Owner: Set("bob"), Due: Set(time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC))}); err != nil {
 		t.Fatal(err)
 	}
 	v, _ = s.Violations()
@@ -344,8 +343,8 @@ func TestRefreshWithReportsEachPhase(t *testing.T) {
 func TestPinIsSharedPerProjectAndAudited(t *testing.T) {
 	cfg, st := bundle(t, nil), seeded(t)
 	s := open(t, cfg, st, "alice")
-	if n, err := s.Pin("cve-2026-1", "shop", true); err != nil || n != 1 {
-		t.Fatalf("n=%d err=%v", n, err)
+	if out, err := s.Pin("cve-2026-1", "shop", true); err != nil || out.Findings != 1 {
+		t.Fatalf("out=%+v err=%v", out, err)
 	}
 	list, err := s.List(query.Filter{Project: "shop"})
 	if err != nil || len(list) != 1 {

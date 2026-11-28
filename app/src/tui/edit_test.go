@@ -161,7 +161,7 @@ func TestFieldEditorEditsEveryKindOfFieldAndKeepsComments(t *testing.T) {
 	d.want("Vendor of shop")
 	d.typ("Acme Corp")
 	d.press("enter")
-	d.want("problem: a vendor is lowercase letters")
+	d.want("problem: invalid vendor")
 	d.press("ctrl+u")
 	d.typ("acme")
 	d.press("enter")

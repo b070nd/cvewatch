@@ -209,6 +209,28 @@ var OpTable = []OpSpec{
 
 var autoOff = false
 
+// Check refuses an op whose field breaks the project rules.
+func (op Op) Check() error {
+	rule, ok := model.RuleOfOp(string(op.Kind))
+	if !ok {
+		return nil
+	}
+	if err := rule.Check(strings.TrimSpace(opFields[op.Kind](op))); err != nil {
+		return err
+	}
+	if rule.EnvValue != nil && op.Env != "" && !op.Env.Valid() {
+		return fmt.Errorf("invalid env %q (lowercase letters, digits, - and _)", op.Env)
+	}
+	return nil
+}
+
+var opFields = map[Kind]func(Op) string{
+	KindSetVendor:  func(op Op) string { return op.Vendor },
+	KindSetOwner:   func(op Op) string { return op.Owner },
+	KindSetProfile: func(op Op) string { return op.Profile },
+	KindSetUpdate:  func(op Op) string { return op.Every },
+}
+
 // SpecOf finds the row of a kind.
 func SpecOf(kind Kind) (OpSpec, bool) {
 	for _, s := range OpTable {

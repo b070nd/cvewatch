@@ -102,7 +102,7 @@ func TestSetUpdateErrors(t *testing.T) {
 		}
 	}
 	for text, want := range map[string]time.Duration{"5m": 5 * time.Minute, "90m": 90 * time.Minute, "1h30m": 90 * time.Minute, "2d": 48 * time.Hour, " 1h ": time.Hour} {
-		if got, err := ParseEvery(text); err != nil || got != want {
+		if got, err := model.ParseEvery(text); err != nil || got != want {
 			t.Errorf("ParseEvery(%q) = %v, %v", text, got, err)
 		}
 	}
@@ -116,7 +116,7 @@ func TestValidateRejectsAPeriodUnderTheMinimum(t *testing.T) {
 			found = &is
 		}
 	}
-	if found == nil || found.Level != "error" || found.Line != 3 || !strings.Contains(found.Message, "minimum of 5m") {
+	if found == nil || found.Level != "error" || found.Line != 3 || !strings.Contains(found.Message, "at least 5m") {
 		t.Fatalf("issue = %+v", found)
 	}
 	if len(found.Fixes) != 2 || found.Fixes[0].Ops[0].Every != "5m" || found.Fixes[1].Ops[0].Every != "default" {

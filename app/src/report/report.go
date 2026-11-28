@@ -12,6 +12,7 @@ import (
 	"github.com/b070nd/cvewatch/app/src/evidence"
 	"github.com/b070nd/cvewatch/app/src/host"
 	"github.com/b070nd/cvewatch/app/src/model"
+	"github.com/b070nd/cvewatch/app/src/priority"
 	"github.com/b070nd/cvewatch/app/src/query"
 )
 
@@ -375,12 +376,12 @@ func list(heading string, issues []query.Issue, fresh map[string]bool, targets f
 // priority.Compare: pinned, recent and known exploited issues lead, the rest
 // go by severity.
 func section(is query.Issue) string {
-	switch {
-	case !is.Pinned.IsZero():
+	switch is.Facts().Tier() {
+	case priority.TierPinned:
 		return "PINNED"
-	case is.Recent:
+	case priority.TierRecent:
 		return "RECENT"
-	case is.KEV != nil:
+	case priority.TierKEV:
 		return "KNOWN EXPLOITED"
 	}
 	return label(is.Severity)

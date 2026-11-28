@@ -124,6 +124,7 @@ type Issue struct {
 	KEV          *KEVInfo            `json:"kev,omitempty"`
 	EPSS         *model.EPSS         `json:"epss,omitempty"`
 	Priority     []string            `json:"priority,omitempty"` // why it sits where it does, from our own data
+	Why          []string            `json:"-"`                  // the same, kept out of the single-issue JSON
 	ProdOpen     bool                `json:"prod_open"`
 	Pinned       time.Time           `json:"pinned,omitzero"` // when a person pinned it to the top; zero when not
 	PinnedBy     string              `json:"pinned_by,omitempty"`
@@ -184,10 +185,11 @@ func Open(l *ledger.Ledger, f Filter, now time.Time) []Issue {
 	}
 	for _, is := range out {
 		is.Recent = f.recent(is.Published, now)
-		is.Priority = prodWhere(priority.Reasons(issueFacts(l, is), now), is.Targets)
+		is.explain(now)
+		is.Priority = is.Why
 	}
 	slices.SortStableFunc(out, func(a, b *Issue) int {
-		if c := priority.Compare(issueFacts(l, a), issueFacts(l, b)); c != 0 {
+		if c := priority.Compare(a.Facts(), b.Facts()); c != 0 {
 			return c
 		}
 		return strings.Compare(a.ID, b.ID)
@@ -226,10 +228,19 @@ func factsOf(v *model.Vulnerability, prodOpen bool) priority.Facts {
 	return priority.Facts{Severity: v.Severity, KEV: v.KEV, EPSS: v.EPSS, Published: v.Published, FirstSeen: v.FirstSeen, ProdOpen: prodOpen}
 }
 
-func issueFacts(l *ledger.Ledger, is *Issue) priority.Facts {
-	f := factsOf(l.Vuln(is.ID), is.ProdOpen)
-	f.Pinned, f.PinnedBy, f.Recent = is.Pinned, is.PinnedBy, is.Recent
+// Facts is what priority reads of an issue as listed.
+func (is Issue) Facts() priority.Facts {
+	f := priority.Facts{Severity: is.Severity, EPSS: is.EPSS, Published: is.Published, FirstSeen: is.FirstSeen,
+		ProdOpen: is.ProdOpen, Pinned: is.Pinned, PinnedBy: is.PinnedBy, Recent: is.Recent}
+	if is.KEV != nil {
+		f.KEV = &model.KEV{DateAdded: is.KEV.DateAdded, DueDate: is.KEV.DueDate, Ransomware: is.KEV.Ransomware}
+	}
 	return f
+}
+
+// explain fills Why, the one explanation of position that list and show share.
+func (is *Issue) explain(now time.Time) {
+	is.Why = prodWhere(priority.Reasons(is.Facts(), now), is.Targets)
 }
 
 // recent reports whether an issue published then is within the recent window.
@@ -261,6 +272,7 @@ func One(l *ledger.Ledger, id string, f Filter, now time.Time) (Issue, error) {
 		return Issue{}, fmt.Errorf("unknown vulnerability %q", id) // do not reveal what you may not see
 	}
 	is.Recent = f.recent(is.Published, now)
+	is.explain(now)
 	return is, nil
 }
 

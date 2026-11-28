@@ -10,6 +10,7 @@ import (
 
 	"github.com/b070nd/cvewatch/app/src/model"
 	"github.com/b070nd/cvewatch/app/src/ops"
+	"github.com/b070nd/cvewatch/app/src/priority"
 	"github.com/b070nd/cvewatch/app/src/query"
 	"github.com/b070nd/cvewatch/app/src/status"
 )
@@ -564,15 +565,7 @@ func renderFindings(total int, st *issueList, lv listView, none string, mon map[
 		}
 		is := rows[i-len(st.lead)]
 		title := oneLine(is.Untrusted.Title)
-		if is.KEV != nil {
-			title = "[KEV] " + title
-		}
-		if is.Recent {
-			title = "[NEW] " + title
-		}
-		if !is.Pinned.IsZero() {
-			title = "[PIN] " + title
-		}
+		title = badges(is.Facts()) + title
 		age := is.Age
 		if age == "" {
 			age = "-"
@@ -851,4 +844,14 @@ func (d *detail) view(w, h int) []string {
 		swap(lay.links[i])
 	}
 	return out
+}
+
+var tierBadge = map[priority.Tier]string{priority.TierPinned: "[PIN] ", priority.TierRecent: "[NEW] ", priority.TierKEV: "[KEV] "}
+
+func badges(f priority.Facts) string {
+	var b strings.Builder
+	for _, t := range f.Tiers() {
+		b.WriteString(tierBadge[t])
+	}
+	return b.String()
 }

@@ -804,14 +804,15 @@ func (m *app) promptVendor(p projectRow) {
 	f.in.set(p.Vendor)
 	m.editPrompt(p, "Vendor of "+p.Name, "the customer or organisation that owns the project, a lowercase name such as acme; the findings, the lists and the access rules keep vendors apart; empty clears it", []field{f},
 		func(v []string) (string, []projectfile.Op, error) {
-			if !model.ValidVendor(v[0]) {
-				return "", nil, errors.New("a vendor is lowercase letters, digits, - and _, up to 63 characters")
+			op := projectfile.Op{Kind: projectfile.KindSetVendor, Vendor: v[0]}
+			if err := op.Check(); err != nil {
+				return "", nil, err
 			}
 			label := "set the vendor to " + v[0]
 			if v[0] == "" {
 				label = "clear the vendor"
 			}
-			return label, []projectfile.Op{{Kind: projectfile.KindSetVendor, Vendor: v[0]}}, nil
+			return label, []projectfile.Op{op}, nil
 		})
 }
 
@@ -820,10 +821,11 @@ func (m *app) promptOwner(p projectRow) {
 	owner.in.set(p.Owner)
 	m.editPrompt(p, "Owner of "+p.Name, "who handles the findings unless a person assigns another: a person, team or address; new findings and open ones nobody assigned take it. An environment gives that environment its own; empty means the whole project. An empty owner clears it", []field{owner, env},
 		func(v []string) (string, []projectfile.Op, error) {
-			if !model.ValidOwner(v[0]) {
-				return "", nil, errors.New("an owner is one line of at most 100 characters")
-			}
 			e := model.Env(v[1])
+			op := projectfile.Op{Kind: projectfile.KindSetOwner, Owner: v[0], Env: e}
+			if err := op.Check(); err != nil {
+				return "", nil, err
+			}
 			if v[1] != "" && !slices.Contains(p.Envs, v[1]) {
 				return "", nil, fmt.Errorf("%s is not an environment of %s (%s)", v[1], p.Name, strings.Join(p.Envs, ", "))
 			}
@@ -835,7 +837,7 @@ func (m *app) promptOwner(p projectRow) {
 			if v[0] == "" {
 				label = "clear the owner" + where
 			}
-			return label, []projectfile.Op{{Kind: projectfile.KindSetOwner, Owner: v[0], Env: e}}, nil
+			return label, []projectfile.Op{op}, nil
 		})
 }
 
@@ -865,7 +867,11 @@ func (m *app) promptUpdate(p projectRow) {
 			if !on {
 				label += ", not in scheduled runs"
 			}
-			return label, []projectfile.Op{{Kind: projectfile.KindSetUpdate, Every: period, Auto: &on}}, nil
+			op := projectfile.Op{Kind: projectfile.KindSetUpdate, Every: period, Auto: &on}
+			if err := op.Check(); err != nil {
+				return "", nil, err
+			}
+			return label, []projectfile.Op{op}, nil
 		})
 }
 

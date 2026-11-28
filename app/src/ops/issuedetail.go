@@ -33,7 +33,7 @@ func (s *Session) IssueDetailIn(id string, f query.Filter) (IssueDetail, error) 
 		return IssueDetail{}, err
 	}
 	now := s.Now()
-	d := query.DetailIn(p.v, p.fs, p.vendors, now)
+	d := query.DetailIn(p.v, p.fs, p.f, now)
 	d.History = p.pack(now).History()
 	return IssueDetail{Detail: d, Markdown: report.RenderDetail(d)}, nil
 }
@@ -48,7 +48,7 @@ type issueParts struct {
 	// restricted is set when the session sees only some projects, so the
 	// events were narrowed to theirs.
 	restricted bool
-	vendors    map[string]string
+	f          query.Filter
 }
 
 func (s *Session) issueParts(id string, f query.Filter) (issueParts, error) {
@@ -60,7 +60,7 @@ func (s *Session) issueParts(id string, f query.Filter) (issueParts, error) {
 	if err != nil {
 		return issueParts{}, err
 	}
-	p := issueParts{v: s.Ledger.Vuln(is.ID), vendors: f.Vendors}
+	p := issueParts{v: s.Ledger.Vuln(is.ID), f: f}
 	for _, fd := range s.Ledger.FindingsOf(is.ID) {
 		if f.Allows(fd.Project) {
 			p.fs = append(p.fs, fd)
@@ -77,7 +77,7 @@ func (s *Session) issueParts(id string, f query.Filter) (issueParts, error) {
 func (p issueParts) pack(now time.Time) evidence.Pack {
 	pk := evidence.Build(p.v, p.fs, p.events, p.aerr, p.restricted, now)
 	for i := range pk.Matrix {
-		pk.Matrix[i].Vendor = p.vendors[pk.Matrix[i].Project]
+		pk.Matrix[i].Vendor = p.f.Vendors[pk.Matrix[i].Project]
 	}
 	return pk
 }

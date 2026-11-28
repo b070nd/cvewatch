@@ -7,6 +7,7 @@
 package priority
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -27,21 +28,51 @@ type Facts struct {
 	Recent    bool // published within the recent window
 }
 
-// Compare orders two issues: a negative result puts a first. Issues a person
-// pinned come first, in the order they were pinned, then issues published
-// within the recent window. Within each group the order is KEV first, then
+type Tier int
+
+const (
+	TierPinned Tier = iota
+	TierRecent
+	TierKEV
+	TierRest
+)
+
+// Tiers lists every leading tier the issue qualifies for, in tier order.
+func (f Facts) Tiers() []Tier {
+	var out []Tier
+	if !f.Pinned.IsZero() {
+		out = append(out, TierPinned)
+	}
+	if f.Recent {
+		out = append(out, TierRecent)
+	}
+	if f.KEV != nil {
+		out = append(out, TierKEV)
+	}
+	return out
+}
+
+// Tier is the first of Tiers, or TierRest.
+func (f Facts) Tier() Tier {
+	if t := f.Tiers(); len(t) > 0 {
+		return t[0]
+	}
+	return TierRest
+}
+
+// Compare orders two issues: a negative result puts a first. Lower tiers come
+// first (pinned, recent, known exploited, the rest), pinned issues in the
+// order they were pinned. Within a tier the order is KEV first, then
 // severity, then open in prod, then EPSS (higher first), then age (older
 // first, it has been exposed longer).
 func Compare(a, b Facts) int {
-	switch pa, pb := a.Pinned, b.Pinned; {
-	case !pa.IsZero() && pb.IsZero():
-		return -1
-	case pa.IsZero() && !pb.IsZero():
-		return 1
-	case pa.Before(pb):
-		return -1
-	case pb.Before(pa):
-		return 1
+	if c := cmp.Compare(a.Tier(), b.Tier()); c != 0 {
+		return c
+	}
+	if !a.Pinned.IsZero() {
+		if c := a.Pinned.Compare(b.Pinned); c != 0 {
+			return c
+		}
 	}
 	if x, y := b2i(a.Recent), b2i(b.Recent); x != y {
 		return y - x

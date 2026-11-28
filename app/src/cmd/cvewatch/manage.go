@@ -260,6 +260,11 @@ func projectCmd(s *ops.Session, args []string) error {
 	return showProject(s, ops.ProjectChange{Project: e.name, Ops: e.ops, Save: e.save})
 }
 
+func parseFlag(kind projectfile.Kind, v string) (model.Env, string) {
+	rule, _ := model.RuleOfOp(string(kind))
+	return rule.ParseFlag(v)
+}
+
 func listProjects(s *ops.Session) error {
 	names, err := s.ProjectNames()
 	if err != nil {
@@ -385,11 +390,8 @@ func parseProjectEdit(args []string) (projectEdit, error) {
 		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetVendor, Vendor: vendor.val})
 	}
 	if profile.set {
-		v := profile.val
-		if v == "default" {
-			v = ""
-		}
-		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetProfile, Profile: v})
+		_, name := parseFlag(projectfile.KindSetProfile, profile.val)
+		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetProfile, Profile: name})
 	}
 	if updateEvery.set || updateAuto.set {
 		op := projectfile.Op{Kind: projectfile.KindSetUpdate, Every: updateEvery.val}
@@ -459,11 +461,8 @@ func parseProjectEdit(args []string) (projectEdit, error) {
 		changes = append(changes, projectfile.Op{Kind: projectfile.KindMigrateEnvs})
 	}
 	for _, v := range owner {
-		op := projectfile.Op{Kind: projectfile.KindSetOwner, Owner: v}
-		if env, name, ok := strings.Cut(v, "="); ok && model.Env(env).Valid() {
-			op.Env, op.Owner = model.Env(env), name
-		}
-		changes = append(changes, op)
+		env, name := parseFlag(projectfile.KindSetOwner, v)
+		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetOwner, Owner: name, Env: env})
 	}
 	for _, v := range image {
 		env, img, ok := strings.Cut(v, "=")
@@ -474,6 +473,11 @@ func parseProjectEdit(args []string) (projectEdit, error) {
 	}
 	if len(changes) == 0 {
 		return projectEdit{}, errors.New("nothing to change: use -set, -remove, -env-set, -env-unset, -image, -lock, -unlock, -lock-dev, -lock-nodev, -since, -vendor, -owner, -profile, -update-every, -update-auto, -envs, -env-add, -env-remove, -env-rename, -env-exclude, -env-include, -tech-envs or -migrate-envs (cvewatch project NAME -h lists them)")
+	}
+	for _, op := range changes {
+		if err := op.Check(); err != nil {
+			return projectEdit{}, err
+		}
 	}
 	return projectEdit{name: name, ops: changes, save: *save}, nil
 }

@@ -1,6 +1,7 @@
 package query
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -233,5 +234,13 @@ func TestRecentAndPinnedIssuesLeadTheList(t *testing.T) {
 	}
 	if got := ids(Open(l, Filter{Recent: 72 * time.Hour}, now)); got != "NEWS CRIT LOW" {
 		t.Fatalf("unpinned, it goes back to its rank: %s", got)
+	}
+
+	f := Filter{Recent: 72 * time.Hour}
+	for _, is := range Open(l, f, now) {
+		one, err := One(l, is.ID, f, now)
+		if err != nil || !slices.Equal(one.Why, is.Priority) || len(one.Why) == 0 {
+			t.Fatalf("%s: one says %v (%v), the list says %v", is.ID, one.Why, err, is.Priority)
+		}
 	}
 }

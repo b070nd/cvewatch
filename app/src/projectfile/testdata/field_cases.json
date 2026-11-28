@@ -1,0 +1,18 @@
+[
+{ "field": "vendor", "value": "acme", "err": "" },
+{ "field": "vendor", "value": "", "err": "" },
+{ "field": "vendor", "value": "Acme", "err": "invalid vendor \"Acme\"" },
+{ "field": "vendor", "value": "a b", "err": "invalid vendor \"a b\"" },
+{ "field": "owner", "value": "ann", "err": "" },
+{ "field": "owner", "value": "", "err": "" },
+{ "field": "owner", "value": "two\nlines", "err": "invalid owner" },
+{ "field": "owner", "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "err": "invalid owner" },
+{ "field": "profile", "value": "strict", "err": "" },
+{ "field": "profile", "value": "", "err": "" },
+{ "field": "profile", "value": "paranoid", "err": "invalid profile \"paranoid\" (use" },
+{ "field": "update-every", "value": "1h", "err": "" },
+{ "field": "update-every", "value": "2d", "err": "" },
+{ "field": "update-every", "value": "default", "err": "" },
+{ "field": "update-every", "value": "1m", "err": "at least 5m" },
+{ "field": "update-every", "value": "soon", "err": "every must look like" }
+]

@@ -11,7 +11,6 @@ import (
 	"io"
 	"reflect"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -156,6 +155,9 @@ func (f *File) Apply(ops ...Op) error {
 }
 
 func apply(root *yaml.Node, op Op) error {
+	if err := op.Check(); err != nil {
+		return err
+	}
 	tech, version := strings.TrimSpace(op.Tech), strings.TrimSpace(op.Version)
 	switch op.Kind {
 	case KindSetEnvs:
@@ -237,14 +239,8 @@ func apply(root *yaml.Node, op Op) error {
 		return setVendor(root, strings.TrimSpace(op.Vendor))
 	case KindSetOwner:
 		owner := strings.TrimSpace(op.Owner)
-		if !model.ValidOwner(owner) {
-			return fmt.Errorf("invalid owner %q (one line, at most 100 characters)", owner)
-		}
 		if op.Env == "" {
 			return setOwner(root, owner)
-		}
-		if !op.Env.Valid() {
-			return fmt.Errorf("invalid env %q (lowercase letters, digits, - and _)", op.Env)
 		}
 		return setEnvOwner(root, op.Env, owner)
 	}
@@ -421,9 +417,6 @@ func setVendor(root *yaml.Node, vendor string) error {
 		mapDel(root, "vendor")
 		return nil
 	}
-	if !model.ValidVendor(vendor) {
-		return fmt.Errorf("invalid vendor %q (use lowercase letters, digits, - and _, at most 63 characters)", vendor)
-	}
 	if mapGet(root, "vendor") != nil {
 		setStr(root, "vendor", vendor, 0)
 		return nil
@@ -462,9 +455,6 @@ func setProfile(root *yaml.Node, profile string) error {
 		mapDel(root, "profile")
 		return nil
 	}
-	if !model.Profile(profile).Valid() {
-		return fmt.Errorf("invalid profile %q (use %s)", profile, profileNames())
-	}
 	if mapGet(root, "profile") != nil {
 		setStr(root, "profile", profile, 0)
 		return nil
@@ -480,38 +470,6 @@ func setProfile(root *yaml.Node, profile string) error {
 	return nil
 }
 
-// profileNames lists the valid profiles for an error message.
-func profileNames() string {
-	var names []string
-	for _, p := range model.Profiles() {
-		names = append(names, string(p))
-	}
-	return strings.Join(names, ", ")
-}
-
-// ParseEvery reads a period of the update block: a duration such as 30m or 1h,
-// or whole days such as 2d. It must be at least model.MinEvery.
-func ParseEvery(text string) (time.Duration, error) {
-	text = strings.TrimSpace(text)
-	var d time.Duration
-	var err error
-	if days, ok := strings.CutSuffix(text, "d"); ok {
-		var n int
-		if n, err = strconv.Atoi(days); err == nil {
-			d = time.Duration(n) * 24 * time.Hour
-		}
-	} else {
-		d, err = time.ParseDuration(text)
-	}
-	switch {
-	case err != nil:
-		return 0, fmt.Errorf("every must look like 30m, 1h or 2d: %w", err)
-	case d < model.MinEvery:
-		return 0, fmt.Errorf("every must be at least %s, not %s", model.Span(model.MinEvery), text)
-	}
-	return d, nil
-}
-
 // setUpdate sets the period and whether scheduled runs include the project.
 // The defaults (no period, auto on) are removed, and an empty block with them.
 func setUpdate(root *yaml.Node, every string, auto *bool) error {
@@ -520,7 +478,7 @@ func setUpdate(root *yaml.Node, every string, auto *bool) error {
 	}
 	var period time.Duration
 	if every != "" && every != "default" {
-		d, err := ParseEvery(every)
+		d, err := model.ParseEvery(every)
 		if err != nil {
 			return err
 		}

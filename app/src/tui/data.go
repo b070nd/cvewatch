@@ -195,20 +195,15 @@ func detailCmd(b Backend, id string, f query.Filter, page *detail) tea.Cmd {
 // attachCmd adds a note and link as evidence in one short write session.
 func attachCmd(b Backend, a ops.Attachment) tea.Cmd {
 	return func() tea.Msg {
-		var n int
-		var late error
-		err := b.Write(func(s *ops.Session) error {
-			var e error
-			if n, e = s.Attach(a); n > 0 {
-				late = e
-				return nil
-			}
-			return e
+		var out ops.Outcome
+		err := b.Write(func(s *ops.Session) (err error) {
+			out, err = s.Attach(a)
+			return err
 		})
 		if err != nil {
 			return actionMsg{err: err}
 		}
-		return actionMsg{info: fmt.Sprintf("evidence added to %s in %s (%s)", a.ID, where(a.Project, a.Env), plural(n, "finding", "findings")), warn: late}
+		return actionMsg{info: fmt.Sprintf("evidence added to %s in %s (%s)", a.ID, where(a.Project, a.Env), plural(out.Findings, "finding", "findings")), warn: out.Warning}
 	}
 }
 
@@ -259,61 +254,39 @@ func where(project string, env model.Env) string {
 // warning, not a failure.
 func resolveCmd(b Backend, c ops.Change) tea.Cmd {
 	return func() tea.Msg {
-		var n int
-		var late error
-		err := b.Write(func(s *ops.Session) error {
-			var e error
-			if n, e = s.Resolve(c); n > 0 {
-				late = e
-				return nil
-			}
-			return e
+		var out ops.Outcome
+		err := b.Write(func(s *ops.Session) (err error) {
+			out, err = s.Resolve(c)
+			return err
 		})
 		if err != nil {
 			return actionMsg{err: err}
 		}
-		return actionMsg{info: fmt.Sprintf("%s %s in %s (%s)", c.ID, changeWords[c.Status], where(c.Project, c.Env), plural(n, "finding", "findings")), warn: late}
+		return actionMsg{info: fmt.Sprintf("%s %s in %s (%s)", c.ID, changeWords[c.Status], where(c.Project, c.Env), plural(out.Findings, "finding", "findings")), warn: out.Warning}
 	}
 }
 
-// bulkCmd applies the changes as one operation of ops: it stops at the first
-// refusal, and what landed before it stays.
+// bulkCmd applies the changes as one operation of ops: all or none.
 func bulkCmd(b Backend, cs []ops.Change) tea.Cmd {
 	return func() tea.Msg {
-		var res ops.BulkResult
+		var res ops.Outcome
 		err := b.Write(func(s *ops.Session) (err error) {
 			res, err = s.ResolveAll(cs)
 			return err
 		})
-		// an issue of a project is done when every change asked for it landed
-		left := map[string]int{}
-		for _, c := range cs {
-			left[c.Project+"\x00"+c.ID]++
-		}
-		var done []string
-		for _, c := range res.Done {
-			key := c.Project + "\x00" + c.ID
-			if left[key]--; left[key] == 0 {
-				done = append(done, key)
-			}
-		}
 		if err != nil {
-			return bulkMsg{err: err, done: done}
+			return bulkMsg{err: err}
 		}
-		return bulkMsg{info: fmt.Sprintf("%s: %s in %s", changeWords[cs[0].Status], plural(res.Findings, "finding", "findings"), plural(len(done), "issue", "issues")), warn: res.ReportErr, done: done}
+		return bulkMsg{info: fmt.Sprintf("%s: %s in %s", changeWords[cs[0].Status], plural(res.Findings, "finding", "findings"), plural(len(res.Done), "issue", "issues")), warn: res.Warning, done: res.Done}
 	}
 }
 
 func pinCmd(b Backend, id, project string, on bool) tea.Cmd {
 	return func() tea.Msg {
-		var late error
-		err := b.Write(func(s *ops.Session) error {
-			n, e := s.Pin(id, project, on)
-			if n > 0 {
-				late = e
-				return nil
-			}
-			return e
+		var out ops.Outcome
+		err := b.Write(func(s *ops.Session) (err error) {
+			out, err = s.Pin(id, project, on)
+			return err
 		})
 		if err != nil {
 			return actionMsg{err: err}
@@ -322,52 +295,36 @@ func pinCmd(b Backend, id, project string, on bool) tea.Cmd {
 		if !on {
 			word = "unpinned"
 		}
-		return actionMsg{info: fmt.Sprintf("%s %s in %s", id, word, project), warn: late}
+		return actionMsg{info: fmt.Sprintf("%s %s in %s", id, word, project), warn: out.Warning}
 	}
 }
 
 // bulkAssignCmd applies the assignments as one operation of ops.
 func bulkAssignCmd(b Backend, as []ops.Assignment) tea.Cmd {
 	return func() tea.Msg {
-		var res ops.BulkResult
+		var res ops.Outcome
 		err := b.Write(func(s *ops.Session) (err error) {
 			res, err = s.AssignAll(as)
 			return err
 		})
-		left := map[string]int{}
-		for _, a := range as {
-			left[a.Project+"\x00"+a.ID]++
-		}
-		var done []string
-		for _, a := range as[:res.Applied] {
-			key := a.Project + "\x00" + a.ID
-			if left[key]--; left[key] == 0 {
-				done = append(done, key)
-			}
-		}
 		if err != nil {
-			return bulkMsg{err: err, done: done}
+			return bulkMsg{err: err}
 		}
-		return bulkMsg{info: fmt.Sprintf("assigned: %s in %s", plural(res.Findings, "finding", "findings"), plural(len(done), "issue", "issues")), warn: res.ReportErr, done: done}
+		return bulkMsg{info: fmt.Sprintf("assigned: %s in %s", plural(res.Findings, "finding", "findings"), plural(len(res.Done), "issue", "issues")), warn: res.Warning, done: res.Done}
 	}
 }
 
 func assignCmd(b Backend, a ops.Assignment) tea.Cmd {
 	return func() tea.Msg {
-		var n int
-		var late error
-		err := b.Write(func(s *ops.Session) error {
-			var e error
-			if n, e = s.Assign(a); n > 0 {
-				late = e
-				return nil
-			}
-			return e
+		var out ops.Outcome
+		err := b.Write(func(s *ops.Session) (err error) {
+			out, err = s.Assign(a)
+			return err
 		})
 		if err != nil {
 			return actionMsg{err: err}
 		}
-		return actionMsg{info: fmt.Sprintf("%s assigned in %s (%s)", a.ID, where(a.Project, a.Env), plural(n, "finding", "findings")), warn: late}
+		return actionMsg{info: fmt.Sprintf("%s assigned in %s (%s)", a.ID, where(a.Project, a.Env), plural(out.Findings, "finding", "findings")), warn: out.Warning}
 	}
 }
 

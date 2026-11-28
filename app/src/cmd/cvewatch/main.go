@@ -76,6 +76,7 @@ Tracking
   assign ID -project P [-env E] [-owner O] [-due YYYY-MM-DD] [-ticket T]   owner, deadline, ticket ("-" clears)
   evidence ID [-vendor V] [-project P] [-json] evidence pack: timeline, per-environment status, audit trail
   evidence add ID -project P [-env E] [-note N] [-url U]   attach a note and link as evidence
+  pin    ID -project P [-off]                  pin to the top of the project's lists, or take the pin off
 
 Reports
   export [-format json|csv|md|sarif] [-min S] [-vendor V] [-project P] [-env E] [-published T] [-all]   open findings with every environment's status
@@ -174,6 +175,8 @@ func dispatch(ctx context.Context, root string, log *slog.Logger, args []string)
 		return with(func(s *ops.Session) error { return resolve(s, cmd, rest, model.StatusOpen) })
 	case "assign":
 		return with(func(s *ops.Session) error { return assign(s, rest) })
+	case "pin":
+		return with(func(s *ops.Session) error { return pin(s, rest) })
 	case "evidence":
 		if len(rest) > 0 && rest[0] == "add" {
 			return with(func(s *ops.Session) error { return evidenceCmd(s, rest) })
@@ -527,59 +530,95 @@ func showCalendar(s *ops.Session, args []string) error {
 	return nil
 }
 
+func reportWarning(w error) error {
+	if w != nil {
+		fmt.Fprintln(os.Stderr, "warning:", w)
+	}
+	return nil
+}
+
 func resolve(s *ops.Session, name string, args []string, st model.Status) error {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	project := fs.String("project", "", "project name (required)")
-	env := fs.String("env", "", "environment; empty means all of the project's environments")
-	note := fs.String("note", "", "reason, ticket or version")
+	act := ops.StatusAction
+	project := fs.String("project", "", act.Doc("project"))
+	env := fs.String("env", "", act.Doc("env"))
+	note := fs.String("note", "", act.Doc("note"))
 	id, err := idAndFlags(fs, args)
 	if err != nil {
 		return err
 	}
-	n, err := s.Resolve(ops.Change{ID: id, Project: *project, Env: model.Env(*env), Status: st, Note: *note})
+	out, err := s.Resolve(ops.Change{ID: id, Project: *project, Env: model.Env(*env), Status: st, Note: *note})
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%d finding(s) set to %s\n", n, st)
-	return nil
+	fmt.Printf("%d finding(s) set to %s\n", out.Findings, st)
+	return reportWarning(out.Warning)
 }
 
 func assign(s *ops.Session, args []string) error {
 	fs := flag.NewFlagSet("assign", flag.ContinueOnError)
-	project := fs.String("project", "", "project name (required)")
-	env := fs.String("env", "", "environment; empty means all of the project's environments")
-	owner := fs.String("owner", "", `who handles it ("-" clears)`)
-	due := fs.String("due", "", `deadline YYYY-MM-DD ("none" clears)`)
-	ticket := fs.String("ticket", "", `ticket or merge request link ("-" clears)`)
+	act := ops.AssignAction
+	project := fs.String("project", "", act.Doc("project"))
+	env := fs.String("env", "", act.Doc("env"))
+	owner := fs.String("owner", "", act.Doc("owner"))
+	due := fs.String("due", "", act.Doc("due"))
+	ticket := fs.String("ticket", "", act.Doc("ticket"))
 	id, err := idAndFlags(fs, args)
 	if err != nil {
 		return err
 	}
-	n, err := s.Assign(ops.Assignment{ID: id, Project: *project, Env: model.Env(*env), Owner: *owner, Due: *due, Ticket: *ticket})
+	a, err := ops.ParseAssignment(*owner, *due, *ticket)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%d finding(s) updated\n", n)
-	return nil
+	a.ID, a.Project, a.Env = id, *project, model.Env(*env)
+	out, err := s.Assign(a)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d finding(s) updated\n", out.Findings)
+	return reportWarning(out.Warning)
+}
+
+func pin(s *ops.Session, args []string) error {
+	fs := flag.NewFlagSet("pin", flag.ContinueOnError)
+	act := ops.PinAction
+	project := fs.String("project", "", act.Doc("project"))
+	off := fs.Bool("off", false, act.Doc("off"))
+	id, err := idAndFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	out, err := s.Pin(id, *project, !*off)
+	if err != nil {
+		return err
+	}
+	word := "pinned"
+	if *off {
+		word = "unpinned"
+	}
+	fmt.Printf("%d finding(s) %s\n", out.Findings, word)
+	return reportWarning(out.Warning)
 }
 
 func evidenceCmd(s *ops.Session, args []string) error {
 	if len(args) > 0 && args[0] == "add" {
 		fs := flag.NewFlagSet("evidence add", flag.ContinueOnError)
-		project := fs.String("project", "", "project name (required)")
-		env := fs.String("env", "", "environment; empty means all of the project's environments")
-		note := fs.String("note", "", "what the evidence shows")
-		link := fs.String("url", "", "advisory, merge request, change ticket or deployment record")
+		act := ops.AttachAction
+		project := fs.String("project", "", act.Doc("project"))
+		env := fs.String("env", "", act.Doc("env"))
+		note := fs.String("note", "", act.Doc("note"))
+		link := fs.String("url", "", act.Doc("url"))
 		id, err := idAndFlags(fs, args[1:])
 		if err != nil {
 			return err
 		}
-		n, err := s.Attach(ops.Attachment{ID: id, Project: *project, Env: model.Env(*env), Note: *note, URL: *link})
+		out, err := s.Attach(ops.Attachment{ID: id, Project: *project, Env: model.Env(*env), Note: *note, URL: *link})
 		if err != nil {
 			return err
 		}
-		fmt.Printf("evidence attached to %d finding(s)\n", n)
-		return nil
+		fmt.Printf("evidence attached to %d finding(s)\n", out.Findings)
+		return reportWarning(out.Warning)
 	}
 	fs := flag.NewFlagSet("evidence", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "print JSON instead of markdown")
