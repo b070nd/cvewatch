@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-11-29
+
+### Upgrading from 2.4
+- Findings now record whether their owner came from a project's default (`owner_default` in the state). A 2.4 build that saves the state drops it, and the owner then counts as assigned by a person, so update every process that writes the state, the daemon and the TUI, together.
+- A bad `owner:` in a project file or a `when@ENV` block now stops the configuration from loading, where 2.4 accepted it. Run `cvewatch doctor` after updating.
+- When a status, assign, evidence or pin change is saved but a report file cannot be written, the command line now prints `warning:` on stderr and exits 0; 2.4 exited with an error. MCP results carry the problem in a new `warning` field.
+- A bulk change in the TUI is all or nothing: one refused change saves none of them.
+- A too-short `update.every` is reported as "every must be at least 5m, not 1m"; scripts that match the old message need the new text.
+
 ### Added
 - Default owners: `owner:` in a project file, and `owner:` in a `when@ENV` block for one environment. Open findings without an owner take it, new ones as they are found and existing ones on the next cycle or revalidation; an owner cvewatch set follows the default, and one a person assigned is never replaced. Set it in the TUI (Owner in a project's fields), with `cvewatch project NAME -owner [ENV=]NAME` or the MCP op `set_owner`.
 - `a` in the TUI Findings list assigns an owner, a due date or a ticket to every open environment of the marked issues at once, as one audited operation.
