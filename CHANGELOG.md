@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- The MCP server is checked to speak protocol revision 2026-07-28 ("MCP 2") with clients that ask for it, and to keep the earlier revisions for older clients. A test guards both.
+
 ## [2.5.0] - 2026-11-29
 
 ### Upgrading from 2.4
