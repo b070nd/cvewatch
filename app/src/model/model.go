@@ -180,7 +180,7 @@ func SeverityFromCVSS(score float64) Severity {
 // Source is one feed to poll (app/sources/*.yaml).
 type Source struct {
 	ID       string            `yaml:"id"`
-	Type     string            `yaml:"type"` // rss | hn | nvd | kev | ghsa | csaf | cve
+	Type     string            `yaml:"type"` // rss | hn | nvd | kev | ghsa | csaf | cve | gcp | projectzero
 	URL      string            `yaml:"url"`  // may contain {since} (RFC3339) and {since_unix}
 	Headers  map[string]string `yaml:"headers"`
 	AuthEnv  string            `yaml:"auth_env"` // env var holding a token, sent as "Authorization: Bearer"; unset or empty sends nothing
@@ -798,7 +798,7 @@ const (
 // RefKind maps a source type to the kind of reference it produces.
 func RefKind(sourceType string) string {
 	switch sourceType {
-	case "rss", "hn":
+	case "rss", "hn", "projectzero":
 		return RefArticle
 	}
 	return RefAdvisory

@@ -41,12 +41,16 @@ const (
 )
 
 var parsers = map[string]parser{
-	"rss":  {parseRSS, "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"},
-	"hn":   {parseHN, acceptJSON},
-	"nvd":  {parseNVD, acceptJSON},
-	"kev":  {parseKEV, acceptJSON},
-	"ghsa": {parseGHSA, "application/vnd.github+json"},
+	"rss":         {parseRSS, acceptFeed},
+	"hn":          {parseHN, acceptJSON},
+	"nvd":         {parseNVD, acceptJSON},
+	"kev":         {parseKEV, acceptJSON},
+	"ghsa":        {parseGHSA, "application/vnd.github+json"},
+	"gcp":         {parseGCP, acceptFeed},
+	"projectzero": {parseProjectZero, acceptFeed},
 }
+
+const acceptFeed = "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
 
 // fetchers is consulted before parsers.
 var fetchers = map[string]fetchFunc{
@@ -155,7 +159,7 @@ func tagged(src model.Source, items []model.Item) []model.Item {
 
 // recentOnly are the source types that cannot serve items older than a feed's
 // own depth, whatever window is asked for.
-var recentOnly = []string{"rss", "hn", "cve"}
+var recentOnly = []string{"rss", "hn", "cve", "gcp", "projectzero"}
 
 // feedLag is how far before the window an item may be dated and still count,
 // since feeds can publish entries late. Repeats are removed by deduplication.
