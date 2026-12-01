@@ -742,7 +742,7 @@ A project's start is the later of its `since` date and the start of the alert ho
 - **GitHub advisories** are followed page by page through their `Link` headers.
 - **CISA KEV** serves its full list every time; the entries added since the date are kept.
 - **CSAF** advisories follow the date as far as their index lists them.
-- **Vendor records (`cve-records`), RSS and Hacker News** serve only recent items. They cannot go back, and the cycle notes say `cannot go back for ...: they only serve recent items`.
+- **Vendor records (`cve-records`), RSS, Hacker News, the Google Cloud security bulletins and Project Zero** serve only recent items. They cannot go back, and the cycle notes say `cannot go back for ...: they only serve recent items`.
 
 A back-fill that fails, or is cancelled, stays owed and is tried again at the next fetch. Advisories it finds that are already tracked join their records, so nothing is duplicated. A back-fill can add many findings at once. Each alert channel gets at most 50 advisories per cycle, and the rest go out in later cycles.
 
@@ -777,6 +777,15 @@ The `ghsa` source reads the reviewed advisories of api.github.com. Without a tok
 
 A 403 or 429 answer with `X-RateLimit-Remaining: 0` or a `Retry-After` is read as a rate limit. When it ends within `http.cooldown_429` (2 minutes by default) the request waits and tries again. A later reset fails at once, without sleeping inside the cycle, with `rate limited by api.github.com until 14:05; set auth_env on the source for a higher limit`, and the other requests to that host in the cycle fail the same way without asking again. The feed shows as failing in `cvewatch status` until the next cycle succeeds. Other 403 answers keep their own message.
 
+## Google sources
+
+Two Google feeds are on by default.
+
+- **Google Cloud security bulletins** (`gcp-security-bulletins`, type `gcp`). Each bulletin becomes one item titled with its id, such as `GCP-2025-091`, and the first sentence of its description. The severity is the highest one in the bulletin's table, and the CVEs come from its notes. The feed rewrites every entry's date each time it is rebuilt, so the `Published:` date printed in the bulletin is used. Bulletins are mostly about other vendors' products (the Linux kernel, VMware, PHP), so they match on the words of the description like an article does. A bulletin keeps its `GCP-` id next to its CVEs, so a bulletin without CVEs is still tracked on its own.
+- **Project Zero** (`project-zero`, type `projectzero`). Each post is an article. Technologies match on its title and short summary only, because a post often mentions many products in passing. The CVEs it names anywhere in the post link it to the records of those flaws.
+
+Switch either off with `disabled: true` on its id in a file in `sources/`.
+
 ## Inventory
 
 | Source | `type:` | Notes |
@@ -789,6 +798,8 @@ A 403 or 429 answer with `X-RateLimit-Remaining: 0` or a `Retry-After` is read a
 | poetry.lock, Pipfile.lock | `poetry`, `pipfile` | |
 | gradle.lockfile, pom.xml | `gradle`, `maven` | pom properties resolved; parent poms are not read |
 | CycloneDX / SPDX JSON | `cyclonedx`, `spdx` | packages by purl: npm, composer, go, pypi, maven |
+
+To fill a project's techs from an SBOM once instead, use `cvewatch project NAME -import-sbom FILE` (see [SBOM import](sbom-import.md)).
 
 Lockfiles can be limited to one environment (`env: prod`, so a prod SBOM differs from dev) and read every cycle. A lockfile whose `env` is not in the project's `envs` is never read; the project editor and `check_projects` warn about it. Development-only packages count in development-like environments (`local`, `dev`, `int`, `development` and `test`) unless the lockfile sets `dev: true`. Per environment you can also record the versions that differ and an image reference, in a `when@<env>` block (`image:` is recorded only; no registry is queried).
 
@@ -888,7 +899,9 @@ Channels switch on when their secret is in the environment, so one config file i
 
 ## Exports and the JSON contract
 
-`cvewatch export -format json|csv|md|sarif` lists open issues with the status of every environment. JSON from `export`, `list -json` and MCP is one versioned document (`schema_version`, `generated_at`, `count`, `issues`); the schema is in [schema/export-v1.schema.json](schema/export-v1.schema.json). Feed text sits under `untrusted`. Each target carries its `vendor` when its project has one; CSV has a `vendor` column at the end. CSV cells that could be read as spreadsheet formulas are neutralized.
+`cvewatch export -format json|csv|md|sarif|openvex` lists open issues with the status of every environment. JSON from `export`, `list -json` and MCP is one versioned document (`schema_version`, `generated_at`, `count`, `issues`); the schema is in [schema/export-v1.schema.json](schema/export-v1.schema.json). Feed text sits under `untrusted`. Each target carries its `vendor` when its project has one; CSV has a `vendor` column at the end. CSV cells that could be read as spreadsheet formulas are neutralized.
+
+SARIF results point at the line of the project file that declares the matched technology, and OpenVEX states each product's status for VEX-aware tools; see [Exports](export.md). Scanner findings go the other way with `cvewatch import-findings`: see [Findings import](findings-import.md).
 
 ## Layout
 
