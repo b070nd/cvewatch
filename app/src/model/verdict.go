@@ -26,8 +26,9 @@ const (
 type AutoReason string
 
 const (
-	AutoSince      AutoReason = "since"       // published before the project's since date
-	AutoEnvRemoved AutoReason = "env_removed" // its environment is no longer declared
+	AutoSince      AutoReason = "since"              // published before the project's since date
+	AutoEnvRemoved AutoReason = "env_removed"        // its environment is no longer declared
+	AutoAbsent     AutoReason = "absent_from_import" // the scanner's newer findings file no longer lists it
 )
 
 // EnvRemovedNote is the note of a finding closed because its environment is gone.
@@ -219,7 +220,7 @@ func (f Finding) Check() error {
 		return bad("marked as having the default owner but has no owner")
 	}
 	switch f.AutoReason {
-	case "", AutoSince, AutoEnvRemoved:
+	case "", AutoSince, AutoEnvRemoved, AutoAbsent:
 	default:
 		return bad("unknown reason for an automatic close %q", f.AutoReason)
 	}

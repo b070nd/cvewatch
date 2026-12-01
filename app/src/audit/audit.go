@@ -29,7 +29,7 @@ import (
 type Event struct {
 	Time    time.Time `json:"time"`
 	Actor   string    `json:"actor"`
-	Action  string    `json:"action"` // detected | alerted | status | assign | evidence | inventory | unified | digest | project | settings | revalidate
+	Action  string    `json:"action"` // detected | alerted | status | assign | evidence | inventory | unified | digest | project | settings | revalidate | import
 	Vuln    string    `json:"vuln,omitempty"`
 	Project string    `json:"project,omitempty"`
 	To      string    `json:"to,omitempty"` // the new name of a project rename; Project holds the old one

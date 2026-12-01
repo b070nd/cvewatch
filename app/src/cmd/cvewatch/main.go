@@ -77,6 +77,7 @@ Tracking
   evidence ID [-vendor V] [-project P] [-json] evidence pack: timeline, per-environment status, audit trail
   evidence add ID -project P [-env E] [-note N] [-url U]   attach a note and link as evidence
   pin    ID -project P [-off]                  pin to the top of the project's lists, or take the pin off
+  import-findings -project P [-env E] FILE.sarif   import a scanner's SARIF file as findings of the project; a later file closes what it no longer lists
 
 Reports
   export [-format json|csv|md|sarif|openvex] [-min S] [-vendor V] [-project P] [-env E] [-published T] [-all]   open findings with every environment's status
@@ -212,6 +213,8 @@ func dispatch(ctx context.Context, root string, log *slog.Logger, args []string)
 		return with(func(s *ops.Session) error { return projectCmd(s, rest) })
 	case "export":
 		return read(func(s *ops.Session) error { return exportCmd(s, rest) })
+	case "import-findings":
+		return with(func(s *ops.Session) error { return importCmd(s, rest) })
 	case "policy":
 		return read(func(s *ops.Session) error { return policy(s) })
 	case "digest":
@@ -220,7 +223,7 @@ func dispatch(ctx context.Context, root string, log *slog.Logger, args []string)
 		return read(func(s *ops.Session) error { return inventoryCmd(s, rest) })
 	case "mcp":
 		fs := flag.NewFlagSet("mcp", flag.ContinueOnError)
-		write := fs.Bool("allow-write", false, "also expose the tools that change things: set_status, assign, attach_evidence, refresh, edit_project, edit_settings, edit_tech, manage_project")
+		write := fs.Bool("allow-write", false, "also expose the tools that change things: set_status, assign, attach_evidence, refresh, edit_project, edit_settings, edit_tech, manage_project, import_findings")
 		if err := fs.Parse(rest); err != nil {
 			return err
 		}
