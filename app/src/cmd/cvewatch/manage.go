@@ -309,7 +309,7 @@ type projectEdit struct {
 // projectfile.OpTable lists; its parity test runs every row through here.
 func parseProjectEdit(args []string) (projectEdit, error) {
 	fs := flag.NewFlagSet("project", flag.ContinueOnError)
-	var set, remove, lock, unlock, lockDev, lockNoDev, envSet, envUnset, envAdd, envRemove, envRename, envExclude, envInclude, techEnvs, image, owner listFlag
+	var set, remove, lock, unlock, lockDev, lockNoDev, envSet, envUnset, envAdd, envRemove, envRename, envExclude, envInclude, techEnvs, image, owner, importSBOM listFlag
 	var since, vendor, profile, updateEvery, updateAuto optFlag
 	fs.Var(&set, "set", "declare tech=version (version may be empty), repeatable")
 	fs.Var(&remove, "remove", "stop declaring a tech, repeatable")
@@ -326,6 +326,7 @@ func parseProjectEdit(args []string) (projectEdit, error) {
 	fs.Var(&envInclude, "env-include", "undo -env-exclude as env:tech, repeatable")
 	fs.Var(&techEnvs, "tech-envs", "limit a generic tech to some environments as tech=env,env (tech= lifts the limit), repeatable")
 	fs.Var(&image, "image", "set the image of an environment as env=tag (empty tag clears), repeatable")
+	fs.Var(&importSBOM, "import-sbom", "propose techs and versions from a CycloneDX 1.5+ or SPDX 2.3 JSON SBOM, as -set edits for the new or changed ones, repeatable")
 	fs.Var(&since, "since", "when advisories count from: a day YYYY-MM-DD, a time such as 2026-01-31T08:30:00Z, or a span back from now such as 7d, 3m, 1y (empty clears)")
 	fs.Var(&owner, "owner", "who handles the findings unless a person assigns another: NAME for the project, env=NAME for one environment (empty clears), repeatable")
 	fs.Var(&vendor, "vendor", "the vendor (customer or organisation) that owns the project, a lowercase name (empty clears)")
@@ -457,6 +458,9 @@ func parseProjectEdit(args []string) (projectEdit, error) {
 		}
 		changes = append(changes, op)
 	}
+	for _, v := range importSBOM {
+		changes = append(changes, projectfile.Op{Kind: projectfile.KindImportSBOM, Path: v})
+	}
 	if *migrate {
 		changes = append(changes, projectfile.Op{Kind: projectfile.KindMigrateEnvs})
 	}
@@ -472,7 +476,7 @@ func parseProjectEdit(args []string) (projectEdit, error) {
 		changes = append(changes, projectfile.Op{Kind: projectfile.KindSetImage, Env: model.Env(env), Image: img})
 	}
 	if len(changes) == 0 {
-		return projectEdit{}, errors.New("nothing to change: use -set, -remove, -env-set, -env-unset, -image, -lock, -unlock, -lock-dev, -lock-nodev, -since, -vendor, -owner, -profile, -update-every, -update-auto, -envs, -env-add, -env-remove, -env-rename, -env-exclude, -env-include, -tech-envs or -migrate-envs (cvewatch project NAME -h lists them)")
+		return projectEdit{}, errors.New("nothing to change: use -set, -remove, -env-set, -env-unset, -image, -import-sbom, -lock, -unlock, -lock-dev, -lock-nodev, -since, -vendor, -owner, -profile, -update-every, -update-auto, -envs, -env-add, -env-remove, -env-rename, -env-exclude, -env-include, -tech-envs or -migrate-envs (cvewatch project NAME -h lists them)")
 	}
 	for _, op := range changes {
 		if err := op.Check(); err != nil {

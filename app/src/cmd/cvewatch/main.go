@@ -79,7 +79,7 @@ Tracking
   pin    ID -project P [-off]                  pin to the top of the project's lists, or take the pin off
 
 Reports
-  export [-format json|csv|md|sarif] [-min S] [-vendor V] [-project P] [-env E] [-published T] [-all]   open findings with every environment's status
+  export [-format json|csv|md|sarif|openvex] [-min S] [-vendor V] [-project P] [-env E] [-published T] [-all]   open findings with every environment's status
   policy                                       findings that break a policy rule or their due date
   digest [-send]                               the "still open" summary, shown or sent now
   inventory [-project P]                       what the tool believes runs in each environment
@@ -665,6 +665,7 @@ func exportCmd(s *ops.Session, args []string) error {
 	if err != nil {
 		return err
 	}
+	doc.Locate = s.Locate
 	return export.Write(os.Stdout, *format, doc)
 }
 

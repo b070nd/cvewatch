@@ -385,6 +385,10 @@ func (s *Session) EditProject(c ProjectChange) (ProjectPreview, error) {
 	if c.Ops, err = s.declaredLockOps(f, c.Ops); err != nil {
 		return out, err
 	}
+	var skipped []string
+	if c.Ops, skipped, err = s.importSBOMOps(f, c.Ops); err != nil {
+		return out, err
+	}
 	if err := f.Apply(c.Ops...); err != nil {
 		return out, err
 	}
@@ -411,6 +415,9 @@ func (s *Session) EditProject(c ProjectChange) (ProjectPreview, error) {
 	out.Hints = f.Hints(projectfile.HintOptions{Catalog: cat, Root: s.Cfg.Root, Own: own})
 	if out.Hints == nil {
 		out.Hints = []projectfile.Hint{}
+	}
+	if len(skipped) > 0 {
+		out.Hints = append(out.Hints, skippedComponentsHint(skipped))
 	}
 	out.Result = ViewOf(f.Project())
 	if !out.Created {

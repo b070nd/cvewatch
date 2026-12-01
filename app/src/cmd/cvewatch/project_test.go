@@ -323,3 +323,10 @@ func TestProjectDifferenceFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectImportSBOMFlag(t *testing.T) {
+	e, err := parseProjectEdit([]string{"shop", "-import-sbom", "a.json", "-import-sbom", "b.json", "-save"})
+	if err != nil || !e.save || len(e.ops) != 2 || e.ops[0].Kind != projectfile.KindImportSBOM || e.ops[0].Path != "a.json" || e.ops[1].Path != "b.json" {
+		t.Fatalf("%+v %v", e, err)
+	}
+}

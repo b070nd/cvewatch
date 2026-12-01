@@ -119,6 +119,7 @@ type Op struct {
 	Tech     string         `json:"tech,omitempty"`
 	Version  string         `json:"version,omitempty"`
 	Image    string         `json:"image,omitempty"`
+	Path     string         `json:"path,omitempty"`     // an SBOM file, for import_sbom
 	Since    string         `json:"since,omitempty"`    // YYYY-MM-DD, for set_since; empty clears
 	Vendor   string         `json:"vendor,omitempty"`   // for set_vendor; empty clears
 	Owner    string         `json:"owner,omitempty"`    // for set_owner; empty clears
@@ -243,6 +244,9 @@ func apply(root *yaml.Node, op Op) error {
 			return setOwner(root, owner)
 		}
 		return setEnvOwner(root, op.Env, owner)
+	case KindImportSBOM:
+		// needs the catalog, so ops.EditProject turns it into set_tech ops before apply
+		return errors.New("import_sbom is expanded into set_tech ops before it is applied")
 	}
 	return fmt.Errorf("unknown kind %q", op.Kind)
 }

@@ -205,6 +205,12 @@ var OpTable = []OpSpec{
 		Example: Op{Kind: KindSetUpdate, Every: "1h", Auto: &autoOff},
 		Flag:    "-update-every SPAN, -update-auto BOOL", Args: []string{"-update-every", "1h", "-update-auto", "false"},
 	},
+	{
+		Kind: KindImportSBOM, Summary: "propose technologies and versions from a CycloneDX 1.5+ or SPDX 2.3 JSON SBOM, as set_tech edits for the ones that are new or differ; components that match no catalog technology are skipped and listed in the hints",
+		Params:  []Param{{"path", "string", true, "path of the SBOM file on the monitor's machine; a relative one starts at the monitor's root folder"}},
+		Example: Op{Kind: KindImportSBOM, Path: "sbom.json"},
+		Flag:    "-import-sbom FILE", Args: []string{"-import-sbom", "sbom.json"},
+	},
 }
 
 var autoOff = false

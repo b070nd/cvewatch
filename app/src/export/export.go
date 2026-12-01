@@ -27,6 +27,8 @@ type Document struct {
 	GeneratedAt   time.Time     `json:"generated_at"`
 	Count         int           `json:"count"`
 	Issues        []query.Issue `json:"issues"`
+
+	Locate func(project string, matched []string) (uri string, line int) `json:"-"` // optional: where SARIF points in a project file
 }
 
 // New wraps issues in a document. Lists that the schema declares as arrays are
@@ -52,7 +54,7 @@ func New(issues []query.Issue, now time.Time) Document {
 }
 
 // Formats lists the names Write accepts (markdown is an alias of md).
-func Formats() []string { return []string{"json", "csv", "md", "sarif"} }
+func Formats() []string { return []string{"json", "csv", "md", "sarif", "openvex"} }
 
 // Write renders the document in the named format.
 func Write(w io.Writer, format string, d Document) error {
@@ -65,6 +67,8 @@ func Write(w io.Writer, format string, d Document) error {
 		return d.WriteMarkdown(w)
 	case "sarif":
 		return d.WriteSARIF(w)
+	case "openvex":
+		return d.WriteOpenVEX(w)
 	}
 	return fmt.Errorf("unknown export format %q (valid: %s)", format, strings.Join(Formats(), ", "))
 }
