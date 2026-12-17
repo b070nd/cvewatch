@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/b070nd/cvewatch/app/src/audit"
+	"github.com/b070nd/cvewatch/app/src/findingsimport"
 	"github.com/b070nd/cvewatch/app/src/model"
 	"github.com/b070nd/cvewatch/app/src/relevance"
 )
@@ -32,6 +33,9 @@ import (
 // It only looks at the targets the matcher was compiled for, and reports the
 // findings it created.
 func (c *cycle) settle(v *model.Vulnerability, m *relevance.Matcher, create bool) []model.Finding {
+	if findingsimport.Is(v) {
+		return nil // an imported finding has no feed item or inventory to be judged against
+	}
 	it := ItemOf(v, c.r.Cfg.Sources)
 	verdict := m.Judge(it)
 	want := map[string]relevance.Match{}

@@ -43,18 +43,25 @@ type atomLink struct {
 	Rel  string `xml:"rel,attr"`
 }
 
-func parseRSS(body []byte, src model.Source, _ time.Time) ([]model.Item, error) {
+func decodeFeed(body []byte) (feedDoc, error) {
 	dec := xml.NewDecoder(bytes.NewReader(body))
 	dec.Strict = false // real-world feeds contain stray entities
 	dec.CharsetReader = charsetReader
 	var doc feedDoc
 	if err := dec.Decode(&doc); err != nil {
-		return nil, fmt.Errorf("decode xml: %w", err)
+		return doc, fmt.Errorf("decode xml: %w", err)
 	}
 	switch doc.XMLName.Local {
 	case "rss", "RDF", "feed":
-	default:
-		return nil, fmt.Errorf("unrecognized feed root <%s>", doc.XMLName.Local)
+		return doc, nil
+	}
+	return doc, fmt.Errorf("unrecognized feed root <%s>", doc.XMLName.Local)
+}
+
+func parseRSS(body []byte, src model.Source, _ time.Time) ([]model.Item, error) {
+	doc, err := decodeFeed(body)
+	if err != nil {
+		return nil, err
 	}
 
 	var items []model.Item

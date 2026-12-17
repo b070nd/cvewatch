@@ -1,4 +1,4 @@
-# Feeds to poll. type: rss | hn | nvd | kev | ghsa | csaf | cve
+# Feeds to poll. type: rss | hn | nvd | kev | ghsa | csaf | cve | gcp | projectzero
 # {since}, {since_date}, {since_unix}, {now} become the last successful fetch (or the lookback on first run).
 sources:
   - id: cisa-kev
@@ -30,6 +30,15 @@ sources:
   - id: gitlab-security
     type: rss
     url: https://about.gitlab.com/security-releases.xml
+  - id: php-news   # php.net news and release announcements (Atom)
+    type: rss
+    url: https://www.php.net/feed.atom
   - id: nodejs-security
     type: rss
     url: https://nodejs.org/en/feed/vulnerability.xml
+  - id: gcp-security-bulletins   # Google Cloud: severity, CVEs and the bulletin's own date from each entry
+    type: gcp
+    url: https://cloud.google.com/feeds/google-cloud-security-bulletins.xml
+  - id: project-zero   # matched on the title and summary; the CVEs come from the whole post
+    type: projectzero
+    url: https://projectzero.google/feed.xml

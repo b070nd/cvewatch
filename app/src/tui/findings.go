@@ -517,7 +517,7 @@ func renderFindings(total int, st *issueList, lv listView, none string, mon map[
 	for _, is := range rows {
 		idW = max(idW, min(width(oneLine(is.ID)), 20))
 	}
-	const sevW, cvssW, ageW, ownW = 8, 5, 7, 10
+	const sevW, cvssW, ageW, ownW = 8, 5, 18, 10 // age is the time since publication, then the date
 	projW := 22
 	showOwn, showProj := w >= 100, w >= 80
 	fixed := 3 + sevW + 1 + cvssW + 1 + idW + 1 + ageW + 1
@@ -531,7 +531,7 @@ func renderFindings(total int, st *issueList, lv listView, none string, mon map[
 
 	row := func(cells ...string) string { return strings.Join(cells, " ") }
 	sh := st.sortHead
-	head := []string{pad(sh("SEVERITY"), sevW), pad(sh("CVSS"), cvssW), pad(sh("ID"), idW), pad(sh("AGE"), ageW)}
+	head := []string{pad(sh("SEVERITY"), sevW), pad(sh("CVSS"), cvssW), pad(sh("ID"), idW), pad(pad(sh("AGE"), 7)+" REPORTED", ageW)}
 	if showProj {
 		head = append(head, pad(sh("OPEN IN"), projW))
 	}
@@ -571,7 +571,7 @@ func renderFindings(total int, st *issueList, lv listView, none string, mon map[
 			age = "-"
 		}
 		cells := func(sev string) []string {
-			c := []string{sev, pad(cvssCell(is), cvssW), pad(oneLine(is.ID), idW), pad(age, ageW)}
+			c := []string{sev, pad(cvssCell(is), cvssW), pad(oneLine(is.ID), idW), pad(pad(age, 7)+" "+day(is.Published), ageW)}
 			if showProj {
 				cell := pad(whereOpen(is, mon, projW), projW)
 				if i != st.vp.at() {

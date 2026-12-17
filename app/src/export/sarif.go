@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/b070nd/cvewatch/app/src/model"
+	"github.com/b070nd/cvewatch/app/src/query"
 )
 
 // WriteSARIF writes the document as SARIF 2.1.0, for code-scanning screens and
@@ -28,11 +30,12 @@ func (d Document) WriteSARIF(w io.Writer) error {
 			if t.Vendor != "" {
 				props["vendor"] = t.Vendor
 			}
+			uri, line := d.locate(t)
 			results = append(results, obj{
 				"ruleId": is.ID, "level": level,
-				"message": obj{"text": is.Untrusted.Title + " (" + t.Project + "/" + string(t.Env) + ", " + string(t.Status) + ")"},
+				"message": obj{"text": sarifMessage(is, t)},
 				"locations": []obj{{
-					"physicalLocation": obj{"artifactLocation": obj{"uri": "config/projects/" + t.Project + ".yaml"}, "region": obj{"startLine": 1}},
+					"physicalLocation": obj{"artifactLocation": obj{"uri": uri}, "region": obj{"startLine": line}},
 					"logicalLocations": []obj{{"name": string(t.Env), "kind": "namespace"}},
 				}},
 				"properties": props,
@@ -46,6 +49,26 @@ func (d Document) WriteSARIF(w io.Writer) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
 	return enc.Encode(doc)
+}
+
+func (d Document) locate(t query.Target) (string, int) {
+	if d.Locate != nil {
+		if uri, line := d.Locate(t.Project, t.Matched); uri != "" {
+			return uri, max(line, 1)
+		}
+	}
+	return "config/projects/" + t.Project + ".yaml", 1
+}
+
+func sarifMessage(is query.Issue, t query.Target) string {
+	s := is.Untrusted.Title + " (" + t.Project + "/" + string(t.Env) + ", " + string(t.Status) + ")"
+	if len(is.Why) > 0 {
+		s += ". Priority: " + strings.Join(is.Why, "; ")
+	}
+	if len(t.Reasons) > 0 {
+		s += ". Matched: " + strings.Join(t.Reasons, "; ")
+	}
+	return s
 }
 
 // sarifLevel maps severity to the three levels SARIF knows.

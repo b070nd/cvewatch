@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/b070nd/cvewatch/app/src/audit"
+	"github.com/b070nd/cvewatch/app/src/findingsimport"
 	"github.com/b070nd/cvewatch/app/src/inventory"
 	"github.com/b070nd/cvewatch/app/src/model"
 	"github.com/b070nd/cvewatch/app/src/query"
@@ -228,7 +229,7 @@ func (c *cycle) applySince(rv *Revalidation) {
 	for _, f := range l.Findings() {
 		tg, ok := c.inv.Target(f.Project, f.Env)
 		v := l.Vuln(f.VulnID)
-		if !ok || v == nil {
+		if !ok || v == nil || findingsimport.Is(v) {
 			continue
 		}
 		before := !tg.Since.IsZero() && !v.Published.IsZero() && v.Published.Before(tg.Since)

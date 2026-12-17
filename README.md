@@ -42,12 +42,12 @@ HIGH (1)
 
 | | |
 |---|---|
-| **Watches** | NVD, the CVE Program's own records (vendors such as Adobe, Cisco, Microsoft), GitHub advisories, CISA KEV, Hacker News, vendor CSAF feeds and any RSS or Atom feed |
+| **Watches** | NVD, the CVE Program's own records (vendors such as Adobe, Cisco, Microsoft), GitHub advisories, CISA KEV, Hacker News, Google Cloud security bulletins, Google Project Zero, vendor CSAF feeds and any RSS or Atom feed |
 | **Tech-agnostic** | a built-in catalog of ~145 open and closed source technologies, and any other in a few lines of YAML |
-| **Knows what you run** | declared techs and versions, lockfiles and SBOMs, per project **and environment**; `setup` finds them in your repository, with evidence |
+| **Knows what you run** | declared techs and versions, lockfiles and SBOMs, per project **and environment**; `setup` finds them in your repository, with evidence; a CycloneDX or SPDX SBOM can fill a project's techs ([SBOM import](docs/sbom-import.md)) |
 | **Decides** | what matters to you, whether your version is affected, and what to do first |
-| **Tracks** | open, fixed, ignored or not-affected per environment, with owner, deadline, ticket and evidence |
-| **Tells** | Slack, signed webhook, email, a daily digest, JSON/CSV/Markdown/SARIF exports, a status page, an MCP server |
+| **Tracks** | open, fixed, ignored or not-affected per environment, with owner, deadline, ticket and evidence; also the SARIF results of your own scanners ([findings import](docs/findings-import.md)) |
+| **Tells** | Slack, signed webhook, email, a daily digest, JSON/CSV/Markdown/SARIF/OpenVEX [exports](docs/export.md), a status page, an MCP server |
 | **Shows** | a full-screen TUI, a static dashboard and `cvewatch status`: is the monitor itself working? GREEN, YELLOW or RED, as for an Elasticsearch cluster, with the problems listed until they are fixed |
 | **Proves** | a hash-chained audit log and an evidence pack per issue |
 | **Runs as** | one binary, on your machine, no telemetry |

@@ -157,6 +157,7 @@ func TestEveryExampleOfTheOpTableIsAcceptedByTheTool(t *testing.T) {
 	root := fixture(t)
 	writeConf(t, root, "config/projects/shop.yaml",
 		"name: shop\nenvs: [dev, int, staging, prod]\ntechs: [{name: php, version: \"8.2\"}]\nlockfiles: [{type: composer, path: composer.lock, env: prod}]\nwhen@prod:\n  techs: {php: \"8.3\"}\nwhen@dev:\n  exclude: [varnish]\n")
+	writeConf(t, root, "sbom.json", `{"bomFormat":"CycloneDX","specVersion":"1.5","components":[{"name":"php","version":"8.3.1"}]}`) // for import_sbom
 	cs := connect(t, root, false)
 	for _, spec := range projectfile.OpTable {
 		raw, _ := json.Marshal(spec.Example) // the JSON a check_projects fix carries
@@ -355,5 +356,23 @@ func TestListProjectsShowsDeclaredLockfilePathAndRemoveAcceptsResolved(t *testin
 	}
 	if got := readConf(t, root, "config/projects/shop.yaml"); strings.Contains(got, "composer") {
 		t.Errorf("lockfile not removed:\n%s", got)
+	}
+}
+
+func TestImportSBOMIsPreviewedThenSaved(t *testing.T) {
+	root := fixture(t)
+	writeConf(t, root, "config/projects/shop.yaml", "name: shop\nenvs: [prod]\ntechs: [{name: php, version: \"8.2\"}]\n")
+	writeConf(t, root, "sbom.json", `{"spdxVersion":"SPDX-2.3","packages":[{"name":"php","versionInfo":"8.4.1"},{"name":"left-pad","versionInfo":"1.0.0"}]}`)
+	cs := connect(t, root, true)
+	req := map[string]any{"project": "shop", "changes": []any{map[string]any{"kind": "import_sbom", "path": "sbom.json"}}}
+	res, out := call(t, cs, "preview_project_change", req)
+	if res.IsError || !strings.Contains(out, "8.4.1") || !strings.Contains(out, "left-pad (no catalog technology)") || strings.Contains(readConf(t, root, "config/projects/shop.yaml"), "8.4.1") {
+		t.Fatalf("preview: %v %s", res.IsError, out)
+	}
+	if res, out = call(t, cs, "edit_project", req); res.IsError || !strings.Contains(readConf(t, root, "config/projects/shop.yaml"), "8.4.1") {
+		t.Fatalf("edit: %s", out)
+	}
+	if res, _ = call(t, cs, "preview_project_change", map[string]any{"project": "shop", "changes": []any{map[string]any{"kind": "import_sbom", "path": "missing.json"}}}); !res.IsError {
+		t.Error("a missing SBOM file was accepted")
 	}
 }

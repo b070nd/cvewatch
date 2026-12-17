@@ -33,6 +33,7 @@ func projectInSchema() map[string]any {
 				"description": projectfile.ParamHelp("envs")},
 			"to":            text(projectfile.ParamHelp("to")),
 			"image":         text(projectfile.ParamHelp("image")),
+			"path":          text(projectfile.ParamHelp("path")),
 			"since":         text(projectfile.ParamHelp("since")),
 			"vendor":        text(projectfile.ParamHelp("vendor")),
 			"owner":         text(projectfile.ParamHelp("owner")),

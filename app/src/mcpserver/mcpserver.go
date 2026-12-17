@@ -66,6 +66,8 @@ func build(root string, log *slog.Logger, allowWrite bool) *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{Name: "policy_violations", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
 		Description: "List open findings that break a configured policy rule (for example no owner within 24h for a KEV issue in prod) or their own due date."}, s.violations)
 
+	addExportTool(srv, s)
+
 	addSetupTools(srv, s, allowWrite)
 
 	if allowWrite {
@@ -83,6 +85,7 @@ func build(root string, log *slog.Logger, allowWrite bool) *mcp.Server {
 			Description: ops.PinAction.Summary}, s.pin)
 		mcp.AddTool(srv, &mcp.Tool{Name: "refresh", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: new(false), IdempotentHint: false, OpenWorldHint: new(true)},
 			Description: "Fetch all sources now, record new findings and send Slack alerts for them. Takes about a minute."}, s.refresh)
+		addImportTool(srv, s)
 	}
 	return srv
 }

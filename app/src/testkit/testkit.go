@@ -154,13 +154,17 @@ func (r *Rig) Reload() {
 }
 
 var emptyFeed = map[string]string{
-	"rss":  `<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>`,
-	"hn":   `{"hits":[]}`,
-	"nvd":  `{"vulnerabilities":[]}`,
-	"ghsa": `[]`,
-	"kev":  `{"vulnerabilities":[]}`,
-	"cve":  `[]`,
+	"rss":         `<?xml version="1.0"?><rss version="2.0"><channel></channel></rss>`,
+	"hn":          `{"hits":[]}`,
+	"nvd":         `{"vulnerabilities":[]}`,
+	"ghsa":        `[]`,
+	"kev":         `{"vulnerabilities":[]}`,
+	"cve":         `[]`,
+	"gcp":         emptyAtom,
+	"projectzero": emptyAtom,
 }
+
+const emptyAtom = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>`
 
 // Run executes one cycle and moves the clock an hour ahead.
 func (r *Rig) Run() pipeline.Result {

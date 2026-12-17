@@ -211,6 +211,7 @@ type opIn struct {
 	Envs     []string `json:"envs,omitempty"`
 	To       string   `json:"to,omitempty"`
 	Image    string   `json:"image,omitempty"`
+	Path     string   `json:"path,omitempty"`
 	Since    string   `json:"since,omitempty"`
 	Vendor   string   `json:"vendor,omitempty"`
 	Owner    string   `json:"owner,omitempty"`
@@ -239,7 +240,7 @@ type projectIn struct {
 func (in projectIn) change(save bool) ops.ProjectChange {
 	c := ops.ProjectChange{Project: in.Project, Save: save}
 	for _, o := range in.Changes {
-		op := projectfile.Op{Kind: projectfile.Kind(o.Kind), Tech: o.Tech, Version: o.Version, Env: model.Env(o.Env), To: model.Env(o.To), Image: o.Image, Since: o.Since, Vendor: o.Vendor, Owner: o.Owner, Profile: o.Profile, Every: o.Every, Auto: o.Auto,
+		op := projectfile.Op{Kind: projectfile.Kind(o.Kind), Tech: o.Tech, Version: o.Version, Env: model.Env(o.Env), To: model.Env(o.To), Image: o.Image, Path: o.Path, Since: o.Since, Vendor: o.Vendor, Owner: o.Owner, Profile: o.Profile, Every: o.Every, Auto: o.Auto,
 			Lockfile: model.Lockfile{Type: o.LockType, Path: o.LockPath, Env: model.Env(o.LockEnv), Dev: o.LockDev}}
 		if l := o.Lockfile; l != nil {
 			op.Lockfile = model.Lockfile{Type: l.Type, Path: l.Path, Env: model.Env(l.Env), Dev: l.Dev}

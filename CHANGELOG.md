@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Two Google sources ship enabled: Google Cloud security bulletins (`gcp`, the bulletin's own publication date, severity and CVEs) and Google Project Zero (`projectzero`, read as articles). See [Google sources](docs/overview.md#google-sources).
+- OpenVEX export: `cvewatch export -format openvex` writes an OpenVEX 0.2.0 document with one statement per project environment (`fixed`, `not_affected` with a justification, `affected` or `under_investigation`). See [Exports](docs/export.md).
+- The MCP tool `export_findings` returns the findings as JSON, CSV, Markdown, SARIF or OpenVEX, with the filters of `list_findings`.
+- SBOM import: `cvewatch project NAME -import-sbom FILE` and the project op `import_sbom` read a CycloneDX 1.5+ or SPDX 2.3 JSON SBOM and propose its technologies and versions as `set_tech` edits; components that match no catalog technology are listed in a hint. See [SBOM import](docs/sbom-import.md).
+- Findings import: `cvewatch import-findings -project P [-env E] FILE.sarif` and the MCP tool `import_findings` (with `-allow-write`) record a scanner's SARIF 2.1.0 results as findings of the project. A later file of the same tool keeps, adds, closes (`absent_from_import`) and reopens them; cycles leave imported findings alone. See [Findings import](docs/findings-import.md).
+
+### Changed
+- SARIF exports point at the line of the project file that declares the matched technology (line 1 of the file when none is found), and their message carries the priority reasons and the match reasons.
+
 ## [2.5.1] - 2026-11-29
 
 ### Changed

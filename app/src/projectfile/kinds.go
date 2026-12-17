@@ -26,4 +26,5 @@ const (
 	KindSetOwner       Kind = "set_owner"
 	KindSetProfile     Kind = "set_profile"
 	KindSetUpdate      Kind = "set_update"
+	KindImportSBOM     Kind = "import_sbom"
 )
