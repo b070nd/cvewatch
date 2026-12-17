@@ -30,6 +30,9 @@ sources:
   - id: gitlab-security
     type: rss
     url: https://about.gitlab.com/security-releases.xml
+  - id: php-news   # php.net news and release announcements (Atom)
+    type: rss
+    url: https://www.php.net/feed.atom
   - id: nodejs-security
     type: rss
     url: https://nodejs.org/en/feed/vulnerability.xml
